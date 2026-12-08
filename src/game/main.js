@@ -1,0 +1,246 @@
+// Cascabillo — bucle principal, cámara y pegamento entre el motor y el juego.
+import { Renderer } from '../engine/gl.js';
+import { Input } from '../engine/input.js';
+import { Audio } from '../engine/audio.js';
+import { M4, TAU, clamp, lerp, damp, angDamp, angDiff, smooth } from '../engine/math.js';
+import { makeTextures } from './textures.js';
+import { makeMaterials, makeModels } from './models.js';
+import { World } from './world.js';
+import { ZONES } from './zones.js';
+import { Fx } from './fx.js';
+import { Player } from './player.js';
+import { UI } from './ui.js';
+import { Story, tween } from './story.js';
+import { SONGS, JINGLES, makeSfx } from './music.js';
+import { Tuft, Bramble, Pickup, Chest, Npc, Husk, LeafPickup, Bell, Gate, Samara } from './entities.js';
+import { Weevil, Wasp, Gall, Boss } from './enemies.js';
+
+const PI = Math.PI, SAVE_KEY = 'cascabillo.save.v1';
+const newSave = () => ({ hp: 6, maxHp: 6, dew: 0, flags: {}, zone: 'claro', spawn: 'start' });
+
+class Cam {
+  constructor() { this.yaw = PI; this.pitch = 0.42; this.dist = 6.4; this.d = 6.4; this.eye = [0, 5, 0]; this.target = [0, 0, 0]; this.shake = 0; this.cine = null; this.manual = 0; this.rec = null; this.fov = 0.9; this.ty = 0; }
+  recenter(yaw) { this.rec = yaw; }
+  snap(p, zc) { this.ty = p.y + 0.95; this.target = [p.x, this.ty, p.z]; this.d = this.dist = zc.dist; this.pitch = zc.pitch; }
+  update(g, dt, aspect) {
+    const p = g.player, w = g.world, zc = w.def.cam;
+    if (this.cine) { this.eye = this.cine.e.slice(); this.target = this.cine.t.slice(); }
+    else {
+      const inp = g.input;
+      if (inp.cam) { this.yaw -= inp.cam * 2.3 * dt; this.manual = 1.2; this.rec = null; }
+      this.manual = Math.max(0, this.manual - dt);
+      if (this.rec !== null) { this.yaw = angDamp(this.yaw, this.rec, 10, dt); if (Math.abs(angDiff(this.yaw, this.rec)) < 0.03) this.rec = null; }
+      else if (p.lock) { const ly = Math.atan2(p.lock.x - p.x, p.lock.z - p.z); this.yaw = angDamp(this.yaw, ly, 3.2, dt); }
+      else if (!this.manual && p.speed > 1.5 && p.state === 'idle') { const dd = angDiff(this.yaw, p.yaw); if (Math.abs(dd) < 2.3) this.yaw += dd * (1 - Math.exp(-0.75 * dt)); }
+      let tx = p.x, tz = p.z, extra = 0, ty = p.y + 0.95;
+      if (p.lock) { const k = 0.3; tx = lerp(p.x, p.lock.x, k); tz = lerp(p.z, p.lock.z, k); extra = clamp(Math.hypot(p.lock.x - p.x, p.lock.z - p.z) * 0.22, 0, 2.5) + (p.lock.boss ? 1.5 : 0); ty = lerp(ty, p.lock.y + 1, 0.2); }
+      this.ty = damp(this.ty, ty, 7, dt);
+      this.target[0] = damp(this.target[0], tx, 14, dt); this.target[1] = this.ty; this.target[2] = damp(this.target[2], tz, 14, dt);
+      this.dist = damp(this.dist, zc.dist + extra, 3, dt); this.pitch = damp(this.pitch, zc.pitch, 3, dt);
+      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      // que el terreno no tape: acorta la distancia si hay algo entre la cámara y la bellota
+      let want = this.dist;
+      for (let k = 1; k <= 12; k++) { const d = this.dist * k / 12, x = this.target[0] - fx * cp * d, z = this.target[2] - fz * cp * d, y = this.target[1] + sp * d; let hit = w.hAt(x, z) > y - 0.35; if (!hit) for (const so of w.solids) if (so.r > 1.2 && !so.off && Math.hypot(so.x - x, so.z - z) < so.r + 0.3 && y < 14) { hit = true; break; } if (hit) { want = Math.max(1.6, this.dist * (k - 1) / 12); break; } }
+      this.d = want < this.d ? damp(this.d, want, 18, dt) : damp(this.d, want, 3, dt);
+      this.eye = [this.target[0] - fx * cp * this.d, this.target[1] + sp * this.d + (this.d < 3 ? (3 - this.d) * 0.5 : 0), this.target[2] - fz * cp * this.d];
+    }
+    this.shake = Math.max(0, this.shake - dt * 1.6);
+    const s = this.shake * this.shake * 2.2, e = [this.eye[0] + (Math.random() - 0.5) * s, this.eye[1] + (Math.random() - 0.5) * s, this.eye[2] + (Math.random() - 0.5) * s];
+    this.view = M4.lookAt(e, this.target); this.proj = M4.persp(this.fov, aspect, 0.15, 700); this.eyeS = e;
+  }
+}
+
+export class Game {
+  constructor() {
+    const cv = document.getElementById('gl'), uc = document.getElementById('ui');
+    this.r = new Renderer(cv); this.input = new Input(); this.audio = new Audio(); this.ui = new UI(uc);
+    this.T = makeTextures(this.r); this.mats = makeMaterials(this.T); this.G = makeModels(this.r);
+    this.fx = new Fx(this.r, this.mats); this.sfxTable = makeSfx(this.audio); this.story = new Story();
+    this.cam = new Cam(); this.player = new Player(this); this.ents = []; this.rings = []; this.arcs = []; this.co = [];
+    this.time = 0; this.dt = 0; this.rawDt = 0; this.stop = 0; this.timeScale = 1; this.samaraOut = false; this.near = null; this.state = 'title'; this.epilogue = false;
+    this.q = new URLSearchParams(location.search);
+    try { this.stored = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { this.stored = null; }
+    this.save = newSave();
+    const fit = () => { this.r.resize(innerWidth, innerHeight, 540); this.ui.resize(innerWidth, innerHeight); }; addEventListener('resize', fit); fit();
+    const unlock = () => this.audio.unlock(); addEventListener('keydown', unlock); addEventListener('pointerdown', unlock);
+    if (this.q.get('zone')) this.debugStart(); else this.toTitle();
+    this.last = performance.now(); const loop = (t) => { this.frame(t); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  }
+  // ------------------------------------------------------------ utilidades de juego
+  sfx(n) { const f = this.sfxTable[n]; if (f && this.audio.ctx) f(); }
+  run(gen) { this.co.push({ it: gen, wait: 0, cond: null }); }
+  spawn(e) { this.ents.push(e); return e; }
+  hitstop(t) { this.stop = Math.max(this.stop, t); }
+  ring(x, y, z, size, col) { this.rings.push({ x, y, z, size, col, t: 0, d: 0.55 }); }
+  shadow(x, z, r, y) { const w = this.world; if (y === undefined || y === null) y = Math.max(w.hAt(x, z), w.waterAt(x, z)); if (y > 60) return; this.r.draw(this.G.quadXZ, this.mats.shadow, M4.trs(x, y + 0.05, z, 0, 0, 0, r)); }
+  loot(x, y, z, o) { for (let k = 0; k < (o.dew || 0); k++) this.spawn(new Pickup(x, y, z, 'dew')); for (let k = 0; k < (o.heart || 0); k++) this.spawn(new Pickup(x, y, z, 'heart')); }
+  event(name, ent) { this.story.event(this, name, ent); }
+  findTarget() {
+    const p = this.player, c = this.cam, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw); let best = null, bs = 1e9;
+    for (const e of this.ents) {
+      if (e.dead || !(e.enemy || e.lockable) || e.st === 'sleep') continue; const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz); if (d > 14 || d < 0.01) continue;
+      const dot = (dx * fx + dz * fz) / d; if (dot < 0.1) continue; const sc = d * (2 - dot); if (sc < bs) { bs = sc; best = e; }
+    }
+    return best;
+  }
+  slash(p, a, combo) {
+    const yaw = p.yaw; let n = 0;
+    this.arcs.push({ p, y: 0.62, yaw, flip: combo === 1 ? -1 : 1, t: 0, d: combo === 2 ? 0.32 : 0.2, spin: combo === 2, sc: a.range / 1.6 });
+    for (const e of this.ents) {
+      if (!e.hittable || e.dead) continue; const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz);
+      if (d > a.range + e.r * 0.8) continue;
+      if (d > 0.7 && Math.abs(angDiff(yaw, Math.atan2(dx, dz))) > a.arc) continue;
+      if (Math.abs(e.y + (e.hitY || 0.5) - (p.y + 0.6)) > 1.7) continue;
+      if (e.onHit(this, a.dmg, p.x, p.z, a.kb)) n++;
+    }
+    if (n) this.cam.shake = Math.max(this.cam.shake, combo === 2 ? 0.2 : 0.12);
+  }
+  throwSamara() { this.samaraOut = true; this.spawn(new Samara(this)); this.sfx('throw'); }
+  die() {
+    const p = this.player; p.state = 'dead'; p.t = 0; p.lock = null;
+    this.run((function* (g) {
+      g.audio.play(null, 0.3); g.audio.jingle(JINGLES.down); yield* tween(g, 0.5, (k) => { p.capOff = k * 0.5; }); yield 1.3;
+      yield* tween(g, 0.6, (k) => { g.r.fadeC = [0, 0, 0]; g.r.fade = k; });
+      g.save.hp = g.save.maxHp; p.capOff = 0; g.loadZone(g.save.zone, g.save.spawn); g.ui.boss = null;
+      yield* tween(g, 0.6, (k) => { g.r.fade = 1 - k; });
+    })(this));
+  }
+  saveGame() { if (this.epilogue) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); this.stored = JSON.parse(JSON.stringify(this.save)); } catch { /* sin almacenamiento */ } }
+  // ------------------------------------------------------------ zonas
+  loadZone(id, spawn, envOverride = null, skyOverride = null) {
+    const def = ZONES[id]; if (this.world) this.world.free();
+    this.world = new World(this.r, def); this.ents = []; this.rings = []; this.arcs = []; this.fx.clear(); this.samaraOut = false; this.near = null;
+    Object.assign(this.r.env, { glow: 1, vig: 0.5 }, envOverride || def.env); this.skyMat = this.mats[skyOverride || def.sky]; this.envTint = (envOverride || def.env).tint || [1, 1, 1, 1];
+    const f = this.save.flags, w = this.world;
+    if (!this.epilogue) for (const s of w.spawns) {
+      let e = null; const c = s.c;
+      if (c === 'g') e = new Tuft(s); else if (c === 'b') e = new Bramble(s, this); else if (c === 'd') { e = new Pickup(s.x, s.y + 0.35, s.z, 'dew5', false); e.keep = true; }
+      else if (c === 'x') e = new Weevil(s, this); else if (c === 'v') e = new Wasp(s); else if (c === 'a') e = new Gall(s);
+      else if (c === 'N') e = new Npc(s, this, 'snail'); else if (c === 'M') e = new Npc(s, this, 'shroom'); else if (c === 'h') e = new Husk(s, this);
+      else if (c === 'L') { if (!f.leaf) e = new LeafPickup(s, this); }
+      else if (c === 'c') e = new Chest(s, this, id + '_c', id === 'tocon' ? 'samara' : 'heart'); else if (c === 'k') e = new Chest(s, this, id + '_k', 'dew20');
+      else if (c === 'B') { e = new Bell(s, this, 1); e.lockable = true; } else if (c === '1' || c === '2') e = new Gate(s, this, +c, false);
+      else if (c === 'Z') { if (!f.bossDead) e = new Boss(s); }
+      if (e) { if (id === 'tocon' && e.enemy && s.j >= 22) e.room1 = true; this.spawn(e); }
+    }
+    const sp = def.spawns[spawn] || Object.values(def.spawns)[0];
+    this.player.place(sp[0], sp[1], sp[2], this); this.cam.yaw = sp[2]; this.cam.cine = null; this.cam.snap(this.player, def.cam);
+    this.story.onEnter(this, id);
+    if (!this.epilogue && this.state === 'play' && id !== 'cima') { this.save.zone = id; this.save.spawn = spawn; }
+  }
+  goZone(id, spawn) {
+    const p = this.player; p.frozen = true;
+    this.run((function* (g) {
+      yield* tween(g, 0.35, (k) => { g.r.fadeC = [0, 0, 0]; g.r.fade = k; });
+      g.loadZone(id, spawn); g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name); g.saveGame();
+      yield 0.1; yield* tween(g, 0.4, (k) => { g.r.fade = 1 - k; }); p.frozen = false;
+    })(this));
+  }
+  toTitle() {
+    this.state = 'title'; this.save = newSave(); this.loadZone('claro', 'start'); this.player.hidden = true; this.player.frozen = true;
+    this.ui.titleA = 1; this.ui.hudT = 0; this.ui.hud = 0; this.ui.barsT = 0; this.ui.menu = null; this.ui.black = 0; this.r.fade = 0; this.audio.play(SONGS.final); this.titleAng = 0.4;
+  }
+  startGame(cont) {
+    this.state = 'play'; const p = this.player; p.hidden = false; this.ui.menu = null;
+    this.run((function* (g) {
+      yield* tween(g, 0.7, (k) => { g.ui.titleA = 1 - k; g.r.fadeC = [0, 0, 0]; g.r.fade = k; });
+      if (cont && g.stored) {
+        g.save = JSON.parse(JSON.stringify(g.stored)); if (g.save.flags.done && g.save.zone === 'cima') g.save.zone = 'claro';
+        g.loadZone(g.save.zone, g.save.spawn); g.ui.hudT = 1; g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name);
+        yield* tween(g, 0.6, (k) => { g.r.fade = 1 - k; }); p.frozen = false;
+      } else { g.save = newSave(); g.r.fade = 0; yield* g.story.intro(g); }
+    })(this));
+  }
+  debugStart() {
+    const q = this.q; this.state = 'play'; this.save = newSave(); const f = this.save.flags; f.intro = 1;
+    for (const k of (q.get('flags') || '').split(',')) if (k) f[k] = 1;
+    if (q.get('hp')) this.save.maxHp = this.save.hp = +q.get('hp'); if (q.get('dew')) this.save.dew = +q.get('dew');
+    this.loadZone(q.get('zone'), q.get('spawn') || ''); this.ui.hudT = 1; this.ui.hud = 1;
+    if (q.get('at')) { const [x, z, yaw] = q.get('at').split(',').map(Number); this.player.place(x, z, yaw || PI, this); this.cam.yaw = yaw || PI; this.cam.snap(this.player, this.world.def.cam); }
+    if (q.get('cam')) { const c = q.get('cam').split(',').map(Number); this.cam.cine = { e: c.slice(0, 3), t: c.slice(3, 6) }; this.ui.hudT = 0; this.ui.hud = 0; }
+    if (!q.get('quiet')) this.audio.play(SONGS[this.world.def.song]);
+    if (q.get('ending')) this.run(this.story.ending(this));
+  }
+  // ------------------------------------------------------------ fotograma
+  frame(now) {
+    let raw = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (this.fixedDt) raw = this.fixedDt;
+    for (let k = 0; k < (this.fast || 1); k++) this.step(raw); this.draw();
+  }
+  step(raw) {
+    this.rawDt = raw; const inp = this.input, ui = this.ui; inp.update();
+    if (inp.hit('mute')) this.audio.setMuted(!this.audio.muted);
+    if (this.state === 'play' && inp.hit('start') && !ui.dialog && !this.player.frozen) { ui.pause = !ui.pause; this.sfx('menu'); }
+    if (ui.pause) { this.dt = 0; return; }
+    if (this.stop > 0) { this.stop -= raw; this.dt = 0; } else this.dt = raw * this.timeScale;
+    const dt = this.dt; this.time += dt; this.r.time = this.time;
+    // corrutinas (escenas)
+    for (let k = 0; k < this.co.length; k++) {
+      const c = this.co[k];
+      if (c.wait > 0) { c.wait -= raw; continue; }
+      if (c.cond) { if (!c.cond()) continue; c.cond = null; }
+      const r = c.it.next(); if (r.done) { this.co.splice(k--, 1); continue; }
+      if (typeof r.value === 'number') c.wait = r.value; else if (typeof r.value === 'function') c.cond = r.value;
+    }
+    if (this.state === 'title') this.titleStep(raw);
+    const p = this.player, w = this.world;
+    if (dt > 0) {
+      p.update(this, dt);
+      for (const e of this.ents) if (!e.dead) e.update(this, dt);
+      if (this.ents.some((e) => e.dead)) this.ents = this.ents.filter((e) => !e.dead);
+      this.fx.update(dt);
+      for (const r of this.rings) r.t += dt; this.rings = this.rings.filter((r) => r.t < r.d);
+      for (const a of this.arcs) a.t += dt; this.arcs = this.arcs.filter((a) => a.t < a.d);
+      this.ambient(dt); this.story.update(this, dt);
+      // salidas
+      if (!p.busy && this.state === 'play') for (const ex of w.def.exits) if (p.x > ex.x0 && p.x < ex.x1 && p.z > ex.z0 && p.z < ex.z1) { this.goZone(ex.to, ex.spawn); break; }
+      // con quién se puede hablar
+      this.near = null;
+      if (!p.busy && p.state === 'idle' && !p.swim) { let bd = 9; for (const e of this.ents) { if (!e.interact || !e.canInteract || e.dead) continue; const d = Math.hypot(e.x - p.x, e.z - p.z) - e.r; if (d < 0.95 && d < bd && Math.abs(e.y - p.y) < 1.5) { bd = d; this.near = e; } } }
+      ui.prompt = this.near ? this.near.prompt : null;
+    }
+    this.cam.update(this, raw, this.r.canvas.width / this.r.canvas.height);
+    ui.update(this, raw);
+  }
+  titleStep(dt) {
+    const ui = this.ui; this.titleAng += dt * 0.05; const a = this.titleAng;
+    this.cam.cine = { e: [24 + Math.sin(a) * 17, 5.2 + Math.sin(a * 2) * 0.8, 22 + Math.cos(a) * 13], t: [24, 5.2, 27] };
+    if (!ui.menu) { if (this.input.any) { this.audio.unlock(); ui.menu = { items: this.stored && this.stored.flags && this.stored.flags.intro ? ['Continuar', 'Nueva partida'] : ['Nueva partida'], sel: 0 }; this.sfx('menu'); } }
+    else {
+      const my = this.input.menuY(); if (my) { ui.menu.sel = clamp(ui.menu.sel - my, 0, ui.menu.items.length - 1); this.sfx('menu'); }
+      if (this.input.hit('action') || this.input.hit('start') || this.input.hit('attack')) { this.sfx('next'); this.startGame(ui.menu.items[ui.menu.sel] === 'Continuar'); }
+    }
+  }
+  ambient(dt) {
+    const c = this.cam, w = this.world, dark = w.def.theme === 'stump' && !w.def.backdrop, T = c.target;
+    // motas flotando alrededor de la cámara
+    if (Math.random() < dt * 16) { const a = Math.random() * TAU, d = 2 + Math.random() * 13, col = dark ? [1, 0.7, 0.3] : [0.95, 1, 0.6]; this.fx.add('spark', { x: T[0] + Math.cos(a) * d, y: T[1] - 0.6 + Math.random() * 4, z: T[2] + Math.sin(a) * d, vx: (Math.random() - 0.5) * 0.4, vy: 0.1 + Math.random() * 0.25, vz: (Math.random() - 0.5) * 0.4, size: 0.05 + Math.random() * 0.06, life: 3 + Math.random() * 3, r: col[0], g: col[1], b: col[2], a: 0.8, fadeIn: 0.25, hold: 0.6 }); }
+    // hojas que caen
+    if (!dark && Math.random() < dt * 1.6) { const a = Math.random() * TAU, d = 3 + Math.random() * 12, x = T[0] + Math.cos(a) * d, z = T[2] + Math.sin(a) * d, gy = w.hAt(x, z); if (gy < 50) { const col = [[0.85, 0.5, 0.15], [0.9, 0.72, 0.2], [0.6, 0.32, 0.12]][Math.floor(Math.random() * 3)]; this.fx.add('leaf', { x, y: T[1] + 7 + Math.random() * 3, z, vx: 0.5 + Math.random() * 0.6, vy: -1.1, vz: (Math.random() - 0.5) * 0.6, size: 0.13, life: 12, r: col[0], g: col[1], b: col[2], spin: 2 + Math.random() * 3, floor: gy + 0.06, hold: 0.9 }); } }
+    // espuma de las cascadas
+    for (const f of w.def.falls || []) {
+      const bx = f.x + Math.sin(f.dir) * 1.25, bz = f.z + Math.cos(f.dir) * 1.25;
+      if (Math.random() < dt * 24) this.fx.add('soft', { x: bx + (Math.random() - 0.5) * f.w, y: f.y0 + 0.1, z: bz + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5) * 1.2, vy: 1 + Math.random() * 1.6, vz: (Math.random() - 0.5) * 1.2, grav: 4, size: 0.16 + Math.random() * 0.16, grow: 1, life: 0.7, r: 0.9, g: 1, b: 1, a: 0.6 });
+      if (Math.random() < dt * 1.6) this.ring(bx + (Math.random() - 0.5) * f.w, f.y0 + 0.03, bz, 2.2, [0.85, 1, 1]);
+    }
+  }
+  draw() {
+    const r = this.r, m = this.mats, G = this.G, w = this.world, c = this.cam, T = this.time;
+    r.draw(w.skyMesh, this.skyMat, M4.trs(c.eye[0], c.eye[1] * 0.2, c.eye[2], T * 0.004, 0, 0));
+    const wt = { tint: this.envTint }; for (const ms of w.meshes) { const mt = m[ms.mat]; r.draw(ms.mesh, mt, undefined, mt.mode === 0 ? wt : null); }
+    for (const e of this.ents) e.draw(this);
+    this.player.draw(this);
+    for (const ry of w.def.rays || []) r.draw(G.rays, m.rays, M4.trs(ry.x, ry.y - 0.2, ry.z, 0, 0, 0, ry.r, ry.h, ry.r));
+    for (const q of this.rings) { const k = q.t / q.d; r.draw(G.quadXZ, m.ringFx, M4.trs(q.x, q.y, q.z, 0, 0, 0, q.size * (0.2 + 0.8 * k) * 0.5), { tint: [q.col[0], q.col[1], q.col[2], (1 - k) * 0.8] }); }
+    for (const a of this.arcs) {
+      const k = a.t / a.d, p = a.p, yaw = a.spin ? a.yaw - k * TAU * 0.9 : a.yaw;
+      r.draw(G.hero.arc, m.arc, M4.trs(p.x, p.y + a.y, p.z, yaw, 0, a.flip * 0.12, a.sc * a.flip, 1, a.sc), { tint: [1, 0.86, 0.45, (1 - k) * 0.95] });
+      if (a.spin) r.draw(G.hero.arc, m.arc, M4.trs(p.x, p.y + a.y, p.z, yaw + PI, 0, 0, a.sc, 1, a.sc), { tint: [1, 0.86, 0.45, (1 - k) * 0.7] });
+    }
+    const L = this.player.lock; if (L && !L.dead) { const s = 0.9 + Math.sin(T * 8) * 0.1, y = L.y + (L.top || (L.hitY || 0.5) + 0.8) + 0.45; r.draw(G.quadXZ, m.ringFx, M4.trs(L.x, y, L.z, T * 2, 0, 0, 0.36 * s), { tint: [1, 0.9, 0.3, 1] }); r.draw(G.drop.dew, m.gold, M4.trs(L.x, y + 0.1 + Math.sin(T * 6) * 0.06, L.z, T * 3, PI, 0, 0.7)); }
+    this.fx.draw(c);
+    r.render({ view: c.view, proj: c.proj, eye: c.eyeS });
+    this.ui.draw(this);
+  }
+}
+
+window.__g = new Game();

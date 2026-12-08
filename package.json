@@ -1,0 +1,1 @@
+{ "name": "cascabillo", "private": true, "type": "module", "scripts": { "start": "node tools/serve.mjs", "shot": "node tools/shot.mjs" }, "devDependencies": { "playwright-core": "^1.49.0" } }

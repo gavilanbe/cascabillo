@@ -1,0 +1,77 @@
+// Bot de humo: recorre la partida entera sin ventana y avisa de errores.
+import { chromium } from 'playwright-core';
+import { readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+const cache = `${homedir()}/Library/Caches/ms-playwright`, dir = readdirSync(cache).filter((d) => d.startsWith('chromium-')).sort().pop();
+const b = await chromium.launch({ executablePath: `${cache}/${dir}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`, args: ['--use-angle=metal', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+const errs = []; p.on('pageerror', (e) => errs.push(String(e.stack || e))); p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push(m.text()); });
+const port = process.env.PORT || 4477, only = process.argv[2] || 'all';
+const ev = (f, a) => p.evaluate(f, a), sleep = (ms) => p.waitForTimeout(ms);
+const log = (...a) => console.log(...a);
+let fails = 0; const ok = (c, m) => { if (!c) fails++; log(c ? '  ok ' : '  FALLO ', m); };
+const KEYS = { action: 'KeyK', attack: 'KeyJ', lock: 'ShiftLeft', item: 'KeyI', up: 'KeyW', guard: 'KeyL' };
+async function tap(a, n = 1) { for (let k = 0; k < n; k++) { await p.keyboard.down(KEYS[a]); await sleep(60); await p.keyboard.up(KEYS[a]); await sleep(60); } }
+async function until(f, ms = 20000, tapKey = null) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(f)) return true; if (tapKey) await tap(tapKey); else await sleep(60); } return false; }
+const place = (x, z, yaw = Math.PI) => ev(([x, z, yaw]) => { const g = __g; g.player.place(x, z, yaw, g); g.cam.yaw = yaw; g.cam.snap(g.player, g.world.def.cam); }, [x, z, yaw]).then(() => sleep(200));
+const shot = (n) => p.screenshot({ path: `shots/bot-${n}.png` });
+
+if (only === 'all' || only === 'intro') {
+  log('— intro');
+  await p.goto(`http://127.0.0.1:${port}/`); await sleep(800); await shot('title');
+  await tap('action'); await sleep(200); await ev(() => { __g.fast = 6; }); await tap('action');
+  await sleep(3000); await shot('intro-card');
+  ok(await until(() => __g.state === 'play' && !__g.player.frozen && __g.save.flags.intro === 1, 30000), 'la intro termina y deja el control');
+  await ev(() => { __g.fast = 1; }); await sleep(600); await shot('intro-end');
+}
+log('— claro');
+await p.goto(`http://127.0.0.1:${port}/?zone=claro&quiet=1`); await sleep(700); await ev(() => { __g.fast = 3; });
+await place(24, 28); await ev(() => { __g.input.kb.up = true; }); await sleep(500); const z1 = await ev(() => __g.player.z); await ev(() => { __g.input.kb.up = false; }); ok(z1 < 27.5, `anda hacia delante (z=${z1.toFixed(2)})`);
+await place(30, 30); await tap('action'); await sleep(100); ok(await ev(() => __g.player.state === 'roll'), 'rueda'); await sleep(300);
+await place(7, 19, 0); await ev(() => { __g.input.kb.up = true; }); await sleep(700); const yv = await ev(() => __g.player.y); await ev(() => { __g.input.kb.up = false; }); ok(yv > 2.5, `sube la rampa (y=${yv.toFixed(2)})`);
+await place(25.2, 24.5, 0); await sleep(200); ok(await ev(() => __g.near && __g.near.type === 'snail'), 'Doña Calma está a mano'); await tap('action'); await sleep(400); await shot('snail');
+ok(await until(() => !__g.player.frozen && __g.save.flags.metSnail, 15000, 'action'), 'diálogo de Doña Calma');
+await place(9, 30.3, 0); await sleep(200); ok(await ev(() => !!__g.near && __g.near.prompt === 'Coger'), 'la hoja se puede coger'); await tap('action'); await sleep(1200); await shot('leaf');
+ok(await until(() => !__g.player.frozen && __g.save.flags.leaf === 1, 20000, 'action'), 'consigue la Marcescente');
+ok(await until(() => __g.ents.some((e) => e.enemy), 6000), 'emboscada de gorgojos');
+await ev(() => { const g = __g, e = g.ents.find((q) => q.enemy); g.player.place(e.x, e.z + 1.4, Math.PI, g); }); await tap('attack', 3); await sleep(300); await shot('fight');
+await ev(() => { for (const e of __g.ents) if (e.enemy) e.onHit(__g, 9, e.x, e.z + 1, 3); });
+await place(24, 8.6, Math.PI); for (let k = 0; k < 8; k++) { await tap('attack'); await sleep(120); } await sleep(500);
+ok(await ev(() => !__g.ents.some((e) => e.hp !== undefined && e.solid && !e.dead)), 'zarzas cortadas'); await shot('bramble');
+await ev(() => { __g.input.kb.up = true; }); ok(await until(() => __g.world.def.id === 'arroyo' && !__g.player.frozen, 15000), 'pasa al Arroyo'); await ev(() => { __g.input.kb.up = false; });
+log('— arroyo');
+await place(26, 39); await sleep(500); ok(await ev(() => __g.player.swim), 'flota en el arroyo'); await shot('swim');
+await ev(() => { __g.input.kb.up = true; }); await sleep(1500); await ev(() => { __g.input.kb.up = false; }); ok(await ev(() => !__g.player.swim && __g.player.z < 36.2), 'sale a la otra orilla ' + JSON.stringify(await ev(() => [__g.player.x, __g.player.z, __g.player.swim])));
+ok(await until(() => __g.save.flags.jayShadow === 1, 3000), 'pasa la sombra del arrendajo'); await sleep(300); await shot('jay-shadow');
+await place(45, 34.4, Math.PI); await sleep(200); ok(await ev(() => !!__g.near && __g.near.prompt === 'Abrir'), 'cofre de la poza'); await tap('action');
+ok(await until(() => !__g.player.frozen && __g.save.maxHp === 8, 15000, 'action'), 'Gota de Savia del cofre');
+await ev(() => { __g.save.dew = 31; }); await place(7.2, 52.6, Math.PI); await sleep(300); ok(await ev(() => !!__g.near && __g.near.type === 'shroom'), 'Níscalo a mano ' + JSON.stringify(await ev(() => __g.ents.filter((e) => e.type).map((e) => [e.type, e.x, e.z])))); await tap('action'); await sleep(500); await shot('shop');
+ok(await until(() => !__g.player.frozen && __g.save.maxHp === 10, 20000, 'action'), 'compra la Gota de Savia');
+await place(26, 16.4, Math.PI); await ev(() => { __g.input.kb.up = true; }); ok(await until(() => __g.world.def.id === 'tocon' && !__g.player.frozen, 15000), 'entra al Tocón'); await ev(() => { __g.input.kb.up = false; });
+log('— tocón');
+await sleep(500); await shot('tocon');
+await ev(() => { for (const e of __g.ents) if (e.room1) e.onHit(__g, 9, e.x, e.z + 1, 0); });
+ok(await until(() => __g.save.flags.gate1 === 1, 6000), 'la verja 1 se abre al limpiar la sala');
+await place(11, 34.7, Math.PI); await sleep(300); ok(await ev(() => !!__g.near && __g.near.prompt === 'Abrir'), 'nuez de la sámara'); await tap('action');
+ok(await until(() => !__g.player.frozen && __g.save.flags.samara === 1, 20000, 'action'), 'consigue la sámara');
+await place(30, 27.5, 2.3); await ev(() => { for (const e of __g.ents) if (e.enemy && !e.boss) e.dead = true; }); await sleep(300); await tap('lock'); await sleep(200);
+ok(await ev(() => !!__g.player.lock && __g.player.lock.lockable), 'fija la campanilla'); await shot('bell'); await tap('item');
+ok(await until(() => __g.save.flags.bell_1 === 1, 6000), 'la sámara toca la campanilla');
+ok(await until(() => !__g.player.frozen, 10000), 'vuelve el control tras la verja');
+await place(22, 16.5, Math.PI); await ev(() => { __g.input.kb.up = true; }); await sleep(1200); await ev(() => { __g.input.kb.up = false; });
+ok(await until(() => __g.ui.boss && !__g.player.frozen, 25000), 'arranca el combate con la jefa'); await shot('boss');
+await sleep(2500); log('   jefa:', await ev(() => { const b = __g.ents.find((e) => e.boss); return [b.st, b.hp, __g.save.hp]; }));
+ok(await until(() => { const b = __g.ents.find((e) => e.boss); return b && b.st === 'stuck'; }, 30000), 'la jefa se clava en la pared'); await shot('boss-stuck');
+await ev(() => { const g = __g, b = g.ents.find((e) => e.boss); g.save.hp = g.save.maxHp; g.player.inv = 99; for (let k = 0; k < 40 && b.st !== 'dying'; k++) b.onHit(g, 2, b.x - Math.sin(b.yaw) * 3, b.z - Math.cos(b.yaw) * 3, 0); });
+ok(await until(() => __g.save.flags.bossDead === 1, 15000), 'la jefa cae'); await sleep(800); await shot('boss-dead');
+ok(await until(() => __g.ents.some((e) => e.ground !== undefined && e.t !== undefined && !e.type && e.constructor.name === 'HeartContainer'), 8000), 'cae la Gota de Savia grande');
+await sleep(1500); await ev(() => { const g = __g, h = g.ents.find((e) => e.constructor.name === 'HeartContainer'); g.player.place(h.x, h.z + 0.3, Math.PI, g); });
+log('— final'); await ev(() => { __g.fast = 5; });
+ok(await until(() => __g.world.def.id === 'cima', 30000, 'action'), 'sube a la Cima'); await ev(() => { __g.fast = 2; }); await sleep(3500); await shot('cima');
+ok(await until(() => __g.ents.some((e) => e.perch > 0.9), 20000), 'el arrendajo se posa'); await sleep(800); await shot('jay');
+await ev(() => { __g.fast = 4; });
+ok(await until(() => __g.epilogue === true, 40000, 'action'), 'epílogo'); await sleep(4000); await shot('epilogue');
+ok(await until(() => __g.ui.fin > 0.9, 40000), 'FIN'); await shot('fin');
+ok(await until(() => __g.state === 'title', 20000, 'action'), 'vuelve al título');
+log(errs.length ? 'ERRORES:\n' + [...new Set(errs)].slice(0, 12).join('\n') : 'sin errores de consola'); log(fails ? `${fails} fallos` : 'todo bien');
+await b.close();

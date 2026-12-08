@@ -1,0 +1,198 @@
+// La historia: diálogos, escenas y lo que pasa en cada zona.
+import { clamp, lerp, smooth, TAU } from '../engine/math.js';
+import { Weevil } from './enemies.js';
+import { Pickup, HeartContainer, Jay, Sprout } from './entities.js';
+import { JINGLES, SONGS } from './music.js';
+import { ZONES } from './zones.js';
+
+const PI = Math.PI;
+export function* wait(t) { yield t; }
+export function* tween(g, dur, fn) { let t = 0; while (t < dur) { t += g.rawDt; fn(smooth(0, 1, clamp(t / dur, 0, 1)), clamp(t / dur, 0, 1)); yield; } fn(1, 1); }
+export function* say(g, who, name, text, opts) { g.ui.say(who, name, text, opts); const d = g.ui.dialog; yield () => d.closed; return d.result; }
+function* fade(g, to, dur, col = [0, 0, 0]) { const from = g.r.fade; g.r.fadeC = col; yield* tween(g, dur, (k) => { g.r.fade = lerp(from, to, k); }); }
+const cine = (g, e, t) => { g.cam.cine = { e: e.slice(), t: t.slice() }; };
+function* cineTo(g, e, t, dur) { const c = g.cam.cine || { e: g.cam.eye.slice(), t: g.cam.target.slice() }, e0 = c.e.slice(), t0 = c.t.slice(); g.cam.cine = c; yield* tween(g, dur, (k) => { for (let i = 0; i < 3; i++) { c.e[i] = lerp(e0[i], e[i], k); c.t[i] = lerp(t0[i], t[i], k); } }); }
+
+export class Story {
+  // ------------------------------------------------------------ arranque
+  *intro(g) {
+    const p = g.player, ui = g.ui; g.loadZone('claro', 'start'); p.frozen = true; p.pose = 'lie'; p.yaw = PI * 0.8; ui.hudT = 0; ui.black = 1; ui.barsT = 1; ui.bars = 1; g.audio.play(null);
+    cine(g, [24, 26, 30], [24, 30, 40]);
+    yield 0.6;
+    for (const t of ['Cada otoño, la Encina suelta sus bellotas.', 'Y cada otoño el arrendajo las entierra lejos, una a una.\nAsí es como camina un bosque.', 'Este otoño no ha venido.']) { ui.card = t; yield 3.4; ui.card = null; yield 0.9; }
+    g.audio.play(SONGS.claro);
+    yield* tween(g, 1.6, (k) => { ui.black = 1 - k; });
+    yield* cineTo(g, [22.5, 3.3, 30.4], [24, 1.9, 35], 5.2);
+    yield 0.5; g.sfx('hollow');
+    yield* tween(g, 0.5, (k, l) => { p.yaw = PI * 0.8 + Math.sin(l * 20) * 0.15 * (1 - l); });
+    yield 0.4; p.pose = 'wake'; p.poseT = 0; g.sfx('hop');
+    yield* tween(g, 0.9, (k) => { p.poseT = k; });
+    p.pose = null; p.yaw = PI; g.sfx('land'); p.squash = 1;
+    yield 0.6;
+    g.cam.yaw = PI; g.cam.cine = null; ui.barsT = 0; ui.hudT = 1; p.frozen = false; g.save.flags.intro = 1; ui.showZone(g.world.def.name); g.saveGame();
+    yield 1.2; ui.toast = { t: 0, w: 520, items: [['W A S D', 'Mover'], ['K', 'Rodar'], ['Q E', 'Cámara']] };
+  }
+  // ------------------------------------------------------------ vecinos
+  talk(g, npc) { g.run(npc.type === 'snail' ? this.snail(g, npc) : this.shroom(g, npc)); }
+  *snail(g, n) {
+    const f = g.save.flags, p = g.player, N = 'Doña Calma', o = { voice: 'talkLow' }; p.frozen = true;
+    if (!f.metSnail) {
+      f.metSnail = 1;
+      yield* say(g, n, N, 'Vaya. Una que se mueve.', o);
+      yield* say(g, n, N, 'Eres la última, ¿lo sabías? Las demás suenan a hueco.', o);
+      yield* say(g, n, N, 'Gorgojos. Les hacen un agujerito, redondo y fino, y se las beben por dentro.', o);
+      yield* say(g, n, N, 'Y el arrendajo no entierra sonajeros. Por eso ya no baja.', o);
+      yield* say(g, n, N, 'Si quieres que te planten, alguien tendrá que subir al Tocón Hueco a discutirlo con la madre de todos ellos.', o);
+      yield* say(g, n, N, 'Con algo afilado, a poder ser. En la raíz alta del oeste queda una hoja que no ha querido caerse en todo el invierno.', o);
+      yield* say(g, n, N, 'Cabezota. Os vais a entender.', o);
+    } else if (!f.leaf) yield* say(g, n, N, 'La raíz alta, al oeste. Hay una rampa. Yo tardaría una semana; tú, un momento.', o);
+    else if (!f.snailLeaf) { f.snailLeaf = 1; yield* say(g, n, N, 'La Marcescente. Así llaman a la hoja que se seca y no se suelta.', o); yield* say(g, n, N, 'Las zarzas del norte ya no deberían darte guerra. Y si un gorgojo embiste, métete bajo el sombrero.', o); }
+    else if (!f.bossDead) yield* say(g, n, N, 'Norte. Arroyo. Tocón. No tiene pérdida, y eso que yo me pierdo despacio.', o);
+    p.frozen = false;
+  }
+  *shroom(g, n) {
+    const f = g.save.flags, p = g.player, N = 'Níscalo', s = g.save, o = { voice: 'talkHigh' }; p.frozen = true;
+    if (f.shopHeart) yield* say(g, n, N, 'No me queda nada que vender. Pero charlar, charlo de maravilla.', o);
+    else {
+      if (!f.metShroom) { f.metShroom = 1; yield* say(g, n, N, '¡Rocío! ¡Compro rocío fresco, del de esta mañana!', o); }
+      const r = yield* say(g, n, N, 'Por 30 gotas te doy una Gota de Savia. Te hace más… tú.', { voice: 'talkHigh', choice: ['Trato', 'Luego'] });
+      if (r === 0) {
+        if (s.dew >= 30) { s.dew -= 30; f.shopHeart = 1; yield* this.give(g, 'heart', 'Gota de Savia', null); yield* say(g, n, N, 'Un placer. El rocío no se fía, pero se disfruta.', o); }
+        else yield* say(g, n, N, `Te faltan ${30 - s.dew}. Siega la hierba alta: siempre guarda alguna.`, o);
+      }
+    }
+    p.frozen = false; g.saveGame();
+  }
+  husk(g) {
+    g.sfx('hollow'); const f = g.save.flags; f.husks = (f.husks || 0) + 1;
+    const t = ['Suena a hueco.', 'Tiene un agujerito redondo, perfecto.', 'Suena a hueco. Todavía huele a encina.'][f.husks % 3];
+    g.run((function* () { g.player.frozen = true; yield* say(g, null, '', t); g.player.frozen = false; })());
+  }
+  // ------------------------------------------------------------ objetos
+  *give(g, kind, title, sub) {
+    const p = g.player, s = g.save; p.pose = 'get'; p.yaw = g.cam.yaw + PI; g.ui.barsT = 0.6;
+    if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; p.holdItem = (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m); }
+    else if (kind === 'samara') { s.flags.samara = 1; p.holdItem = (gg, m) => { gg.r.draw(gg.G.samara.seed, gg.mats.twig, m); gg.r.draw(gg.G.samara.wing, gg.mats.plain, m); }; }
+    const len = g.audio.jingle(kind === 'heart' ? JINGLES.heart : JINGLES.item) || 2.5; g.ui.banner = { title, sub, t: 0, d: len + 0.8 };
+    for (let k = 0; k < 14; k++) g.fx.add('spark', { x: p.x + (Math.random() - 0.5) * 1.4, y: p.y + 1.2 + Math.random() * 1.2, z: p.z + (Math.random() - 0.5) * 1.4, vy: 0.8, size: 0.2, life: 1.2, r: 1, g: 0.85, b: 0.4, fadeIn: 0.2 });
+    yield len + 0.3; p.pose = null; p.holdItem = null; g.ui.barsT = 0;
+  }
+  getLeaf(g) {
+    g.run((function* (st) {
+      const p = g.player; p.frozen = true; g.save.flags.leaf = 1;
+      yield* st.give(g, 'leaf', 'La Marcescente', 'La hoja que no cae');
+      yield* say(g, null, '', 'Se secó en la rama y no quiso soltarse. Corta como si tuviera algo que demostrar.');
+      p.frozen = false; g.ui.toast = { t: 0, w: 520, items: [['J', 'Tajo'], ['L', 'Sombrero'], ['Mayús', 'Fijar']] }; g.saveGame();
+      yield 1.5; const w = g.world; for (const [x, z] of [[21, 13], [27, 13]]) { g.spawn(new Weevil({ x, z, y: w.hAt(x, z) }, g)); g.fx.burst('soft', x, w.hAt(x, z) + 0.3, z, 8, { speed: 2, up: 2, col: [0.6, 0.5, 0.35], size: 0.3, life: 0.5, grav: 2 }); } g.sfx('alert');
+    })(this));
+  }
+  openChest(g, ch) {
+    g.run((function* (st) {
+      const p = g.player; p.frozen = true; g.sfx('open'); yield 0.7;
+      if (ch.content === 'samara') {
+        yield* st.give(g, 'samara', 'Sámara', 'Vuela y vuelve');
+        yield* say(g, null, '', 'La semilla con ala del arce. Fija lo que quieras alcanzar y lánzala: gira, golpea y regresa.');
+        g.ui.toast = { t: 0, w: 380, items: [['Mayús', 'Fijar'], ['I', 'Lanzar']] };
+      } else if (ch.content === 'heart') { yield* st.give(g, 'heart', 'Gota de Savia', null); }
+      else { g.audio.jingle(JINGLES.small); for (let k = 0; k < 4; k++) g.spawn(new Pickup(ch.x, ch.y + 0.8, ch.z, 'dew5')); yield 0.5; }
+      p.frozen = false; g.saveGame();
+    })(this));
+  }
+  getHeart(g) {
+    g.run((function* (st) {
+      const p = g.player; p.frozen = true; yield* st.give(g, 'heart', 'Gota de Savia', null); g.saveGame();
+      yield* say(g, null, '', 'Arriba se ha abierto una grieta. Entra luz, y aire que huele a tarde.');
+      yield* st.ending(g);
+    })(this));
+  }
+  // ------------------------------------------------------------ zonas
+  onEnter(g, id) {
+    const f = g.save.flags, w = g.world; this.jay = null; this.bossIntro = false;
+    if (id === 'tocon') {
+      this.gate1 = g.ents.find((e) => e.id === 1 && e.set); this.gate2 = g.ents.find((e) => e.id === 2 && e.set); this.boss = g.ents.find((e) => e.boss);
+      if (f.gate1) this.gate1.set(g, true, true); if (f.bell_1) this.gate2.set(g, true, true);
+      if (f.gate1) for (const e of g.ents) if (e.room1) e.dead = true;
+    }
+  }
+  update(g, dt) {
+    const f = g.save.flags, p = g.player, id = g.world.def.id; if (p.busy || g.epilogue) return;
+    if (id === 'claro' && !f.leaf && !f.brambleHint && p.z < 9.2) { f.brambleHint = 1; g.run((function* () { p.frozen = true; yield* say(g, null, '', 'Zarzas. A manos desnudas, ni lo intentes.'); p.frozen = false; })()); }
+    if (id === 'arroyo' && !f.jayShadow && p.z < 33) {
+      f.jayShadow = 1; const j = new Jay(70, 30, p.z - 2); j.yaw = -PI / 2; j.sc = 3.4; g.spawn(j); g.sfx('jay'); g.sfx('wind');
+      g.run((function* () { yield* tween(g, 3.4, (k, l) => { j.x = lerp(70, -20, l); j.y = 30 + Math.sin(l * PI) * -6; }); j.dead = true; })());
+    }
+    if (id === 'tocon' && this.boss && !this.boss.dead && this.boss.st === 'sleep' && !this.bossIntro && p.z < 14.6) { this.bossIntro = true; g.run(this.bossStart(g)); }
+  }
+  event(g, name, ent) {
+    const f = g.save.flags, id = g.world.def.id;
+    if (id === 'tocon') {
+      if (name === 'kill' && !f.gate1 && !g.ents.some((e) => e.room1 && !e.dead && e !== ent)) { f.gate1 = 1; g.run((function* (st) { yield 0.5; g.audio.jingle(JINGLES.small); st.gate1.set(g, true); g.saveGame(); })(this)); }
+      if (name === 'bell') g.run((function* (st) { const p = g.player; p.frozen = true; yield 0.4; g.ui.barsT = 1; cine(g, [22, 6.5, 27], [22, 2.5, 19]); yield 0.5; st.gate2.set(g, true); g.audio.jingle(JINGLES.small); yield 1.6; g.cam.cine = null; g.ui.barsT = 0; p.frozen = false; g.saveGame(); })(this));
+      if (name === 'bossSpawn') for (const s of [-1, 1]) { const x = ent.x + s * 5, z = ent.z + 3, y = g.world.hAt(x, z); if (y < 3) { g.spawn(new Weevil({ x, z, y }, g, true)); g.fx.burst('soft', x, y + 0.3, z, 8, { speed: 2, up: 2, col: [0.6, 0.5, 0.35], size: 0.3, life: 0.5, grav: 2 }); } }
+      if (name === 'bossDying') g.run(this.bossEnd(g, ent));
+    }
+  }
+  *bossStart(g) {
+    const p = g.player, b = this.boss, ui = g.ui; p.frozen = true; p.lock = null; ui.barsT = 1; g.audio.play(null, 0.4);
+    this.gate2.set(g, false);
+    cine(g, [p.x, p.y + 2.2, p.z + 4], [b.x, b.y + 2, b.z]);
+    yield* cineTo(g, [b.x + 4.5, b.y + 1.6, b.z + 7.5], [b.x, b.y + 2.2, b.z], 2.4);
+    yield 0.4; b.wake(g); g.audio.jingle(JINGLES.boss); yield 0.9;
+    ui.banner = { title: 'La Gran Balanina', sub: 'Madre de gorgojos', t: 0, d: 2.6 }; yield 2.0;
+    g.cam.cine = null; ui.barsT = 0; ui.boss = b; p.frozen = false; g.audio.play(SONGS.jefa, 0.3);
+  }
+  *bossEnd(g, b) {
+    const p = g.player; g.audio.play(null, 0.3); g.timeScale = 0.25; p.lock = null; for (const e of g.ents) if (e.enemy && !e.boss && !e.dead) e.die(g);
+    yield 0.9; g.timeScale = 1; yield 2.2;
+    g.sfx('crash'); g.cam.shake = 0.6; g.r.fade = 0.7; g.r.fadeC = [1, 1, 1];
+    g.fx.burst('spark', b.x, b.y + 1.2, b.z, 40, { speed: 8, up: 6, col: [[1, 0.8, 0.3], [1, 1, 0.9]], size: 0.4, life: 0.9, grav: 5 });
+    g.fx.burst('soft', b.x, b.y + 1, b.z, 30, { speed: 5, up: 3, col: [[0.6, 0.5, 0.4], [0.4, 0.32, 0.26]], size: 0.6, life: 1, grav: 0, drag: 2, extra: { grow: 1.5 } });
+    b.dead = true; g.save.flags.bossDead = 1; g.ui.boss = null;
+    yield* fade(g, 0, 0.8, [1, 1, 1]);
+    g.audio.jingle(JINGLES.win); yield 1.2; this.gate2.set(g, true);
+    g.spawn(new HeartContainer(b.x, g.world.hAt(b.x, b.z), b.z)); g.saveGame();
+  }
+  // ------------------------------------------------------------ final
+  *ending(g) {
+    const p = g.player, ui = g.ui, N = 'Arrendajo', o = { voice: 'talkLow' }; p.frozen = true; ui.hudT = 0;
+    yield* fade(g, 1, 1.4, [1, 1, 1]);
+    g.loadZone('cima', 'start'); g.audio.play(SONGS.final); p.frozen = true; ui.barsT = 1; p.yaw = PI; p.pose = 'look';
+    cine(g, [15.5, 15.7, 19.5], [12, 17.2, 11]); g.sfx('wind');
+    yield* fade(g, 0, 1.6, [1, 1, 1]);
+    yield 1.2;
+    const j = new Jay(12, 46, -60); j.yaw = 0; g.spawn(j); g.sfx('jay');
+    g.run((function* () { for (let k = 0; k < 7; k++) { g.sfx('flap'); yield 0.42; } })());
+    yield* tween(g, 3.2, (k, l) => { j.z = lerp(-60, 7.5, k); j.y = lerp(46, 15.1, k) + Math.sin(l * PI) * 3; j.pitch = lerp(0.35, -0.2, l); });
+    j.pitch = 0; g.cam.shake = 0.45; g.sfx('land'); g.sfx('crash');
+    g.fx.burst('leaf', 12, 15.6, 8.5, 26, { speed: 6, up: 5, col: [[0.8, 0.5, 0.2], [0.9, 0.7, 0.3], [0.6, 0.35, 0.15]], size: 0.14, life: 1.4, grav: 5, drag: 1.5 });
+    yield* tween(g, 0.6, (k) => { j.perch = k; });
+    yield* cineTo(g, [19, 16.4, 17.6], [11.4, 18.4, 10], 1.8);
+    yield* say(g, j, N, '…', o);
+    for (let k = 0; k < 2; k++) { yield* tween(g, 0.16, (q) => { j.pitch = q * 0.55; }); g.sfx('tock'); p.squash = 1; g.cam.shake = 0.1; yield* tween(g, 0.2, (q) => { j.pitch = 0.55 * (1 - q); }); yield 0.15; }
+    yield 0.4;
+    yield* say(g, j, N, 'No suenas.', o);
+    yield* say(g, j, N, 'Estás llena.', o);
+    yield* say(g, j, N, 'Llevo semanas encontrando solo sonajeros.', o);
+    yield* say(g, j, N, 'Sé de un sitio. Un claro sin nadie, tierra blanda, sol de tarde.', o);
+    yield* say(g, j, N, 'Sujétate el sombrero.', o);
+    yield* tween(g, 0.3, (q) => { j.pitch = q * 0.6; }); g.sfx('hop'); p.pose = 'held';
+    yield* tween(g, 0.5, (q) => { j.perch = 1 - q; j.pitch = 0.6 * (1 - q); p.y = 15.15 + q * 3.2; p.z = lerp(15, 12.8, q); });
+    g.run((function* () { for (let k = 0; k < 9; k++) { g.sfx('flap'); yield 0.4; } })());
+    const c = g.cam.cine;
+    yield* tween(g, 4.2, (k, l) => { j.y = 15.1 + l * l * 34; j.z = 7.5 - l * l * 80; j.pitch = -0.3 * l; p.x = j.x; p.z = j.z + 5.2; p.y = j.y + 3.3; c.t[1] = lerp(18.6, j.y + 4, l); c.t[2] = lerp(9.5, j.z, l * 0.8); });
+    yield* fade(g, 1, 1.6, [1, 1, 1]);
+    // epílogo: otro claro, otra luz
+    g.epilogue = true; g.loadZone('arroyo', 'south', ZONES.cima.env, 'skyDusk'); p.hidden = true; p.frozen = true; ui.barsT = 1;
+    const sx = 30, sz = 53, sy = g.world.hAt(sx, sz), sp = new Sprout(sx, sy, sz); sp.grow = 0; g.spawn(sp);
+    let ang = 0.6; const orbit = () => { ang += g.rawDt * 0.12; cine(g, [sx + Math.sin(ang) * 5.5, sy + 1.6, sz + Math.cos(ang) * 5.5], [sx, sy + 0.7, sz]); };
+    orbit(); g.run((function* () { while (g.epilogue) { orbit(); yield; } })());
+    yield* fade(g, 0, 2, [1, 1, 1]);
+    ui.card = 'El arrendajo la enterró y se olvidó de ella.\nAsí es como planta.'; yield 4.6; ui.card = null; yield 1.2;
+    g.sfx('grow'); yield* tween(g, 3.4, (k) => { sp.grow = k; if (Math.random() < 0.3) g.fx.add('spark', { x: sx + (Math.random() - 0.5), y: sy + Math.random() * 1.4, z: sz + (Math.random() - 0.5), vy: 0.5, size: 0.14, life: 1, r: 0.8, g: 1, b: 0.5, fadeIn: 0.3 }); });
+    yield 1;
+    ui.card = 'Las bellotas no ganan batallas.\nSe quedan quietas cien años.'; yield 5; ui.card = null; yield 1.4;
+    yield* tween(g, 2, (k) => { ui.fin = k; });
+    g.save.flags.done = 1; g.saveGame(); yield 2; yield () => g.input.any;
+    yield* fade(g, 1, 1.2); ui.fin = 0; g.epilogue = false; p.hidden = false; g.toTitle();
+  }
+}
