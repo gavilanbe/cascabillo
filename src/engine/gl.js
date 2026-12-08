@@ -59,9 +59,9 @@ void main(){
   } else if (uMode == 1) {
     float a = texture(uT0, vUV * uUVs.x + uPan.xy).r, b = texture(uT1, vUV * uUVs.y + uPan.zw).r;
     float ca = a * b;
-    rgb = mix(uTint.rgb * 0.85, uTint1, smoothstep(0.12, 0.6, ca) * 0.8);
-    float foam = smoothstep(0.45, 0.75, ca);
-    rgb += foam * 0.3;
+    rgb = mix(uTint.rgb * 0.85, uTint1, smoothstep(0.15, 0.75, ca) * 0.6);
+    float foam = smoothstep(0.62, 0.92, ca);
+    rgb += foam * 0.22;
     rgb *= vCol.rgb * 2.0;
     al = clamp(uTint.a * vCol.a * (0.8 + foam * 0.5), 0.0, 1.0);
   } else if (uMode == 2) {

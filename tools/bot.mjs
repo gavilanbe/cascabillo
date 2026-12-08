@@ -27,7 +27,7 @@ if (only === 'all' || only === 'intro') {
 log('— claro');
 await p.goto(`http://127.0.0.1:${port}/?zone=claro&quiet=1`); await sleep(700); await ev(() => { __g.fast = 3; });
 await place(24, 28); await ev(() => { __g.input.kb.up = true; }); await sleep(500); const z1 = await ev(() => __g.player.z); await ev(() => { __g.input.kb.up = false; }); ok(z1 < 27.5, `anda hacia delante (z=${z1.toFixed(2)})`);
-await place(30, 30); await tap('action'); await sleep(100); ok(await ev(() => __g.player.state === 'roll'), 'rueda'); await sleep(300);
+await place(30, 30); await ev(() => { __g.fast = 1; }); await p.keyboard.down('KeyK'); await sleep(120); ok(await ev(() => __g.player.state === 'roll'), 'rueda'); await p.keyboard.up('KeyK'); await ev(() => { __g.fast = 3; }); await sleep(300);
 await place(7, 19, 0); await ev(() => { __g.input.kb.up = true; }); await sleep(700); const yv = await ev(() => __g.player.y); await ev(() => { __g.input.kb.up = false; }); ok(yv > 2.5, `sube la rampa (y=${yv.toFixed(2)})`);
 await place(25.2, 24.5, 0); await sleep(200); ok(await ev(() => __g.near && __g.near.type === 'snail'), 'Doña Calma está a mano'); await tap('action'); await sleep(400); await shot('snail');
 ok(await until(() => !__g.player.frozen && __g.save.flags.metSnail, 15000, 'action'), 'diálogo de Doña Calma');
