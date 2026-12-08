@@ -56,12 +56,12 @@ export const ZONES = {
       '...........pp...........',
       ...blank(24, 5),
     ],
-    spawns: { start: [24, 35, Math.PI], north: [24, 4.5, 0] },
+    spawns: { start: [24, 30.5, Math.PI], north: [24, 4.5, 0] },
     exits: [{ x0: 21, x1: 27, z0: -1, z1: 1.3, to: 'arroyo', spawn: 'south' }],
     falls: [{ x: 41.9, z: 17, dir: -Math.PI / 2, y0: 1.35, y1: 5.6, w: 1.7 }],
     rays: [{ x: 23, z: 21, y: 1.5, r: 2.6, h: 17 }, { x: 9, z: 29, y: 3, r: 1.8, h: 12 }],
     build(w, set, rnd) {
-      props.oak(set, 24, 1.5, 45, rnd); w.solids.push({ x: 24, z: 45, r: 6.1 });
+      props.oak(set, 24, 1.5, 45, rnd); w.solids.push({ x: 24, z: 45, r: 6.1, camR: 8.7 });
     },
   },
   arroyo: {

@@ -88,14 +88,14 @@ export class Chest {
 
 export class Npc {
   constructor(s, g, type) {
-    Object.assign(this, { x: s.x, y: s.y, z: s.z, type, yaw: 0, r: type === 'snail' ? 1.0 : 0.9, prompt: 'Hablar', talkT: 0, canInteract: true });
+    Object.assign(this, { x: s.x, y: s.y, z: s.z, type, yaw: 0, r: type === 'snail' ? 1.0 : 0.9, prompt: 'Hablar', talkT: 0, canInteract: true, hy: type === 'snail' ? 1.0 : 1.05, headF: type === 'snail' ? 0.55 : 0, emote: null, emoteT: 0 });
     g.world.solids.push({ x: s.x, z: s.z, r: type === 'snail' ? 0.85 : 0.6, ent: this });
   }
   interact(g) { g.story.talk(g, this); }
   update(g, dt) {
     const p = g.player, d = Math.hypot(p.x - this.x, p.z - this.z);
     if (d < 7) this.yaw = angDamp(this.yaw, Math.atan2(p.x - this.x, p.z - this.z), this.type === 'snail' ? 1.2 : 3, dt);
-    this.talkT = damp(this.talkT, g.ui.dialog && g.ui.dialog.who === this ? 1 : 0, 8, dt);
+    const dl = g.ui.dialog; this.talkT = damp(this.talkT, dl && dl.who === this && !dl.done ? 1 : 0, 10, dt); this.emoteT += dt;
   }
   draw(g) { if (this.type === 'snail') drawSnail(g, this); else drawShroom(g, this); }
 }

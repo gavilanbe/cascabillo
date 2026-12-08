@@ -3,6 +3,8 @@ import { clamp, lerp, smooth, damp } from '../engine/math.js';
 
 const UI_FONT = '"Avenir Next", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 const TITLE_FONT = '"Cochin", "Baskerville", "Palatino", Georgia, serif';
+const FAT = '"Arial Rounded MT Bold", "Avenir Next", "Trebuchet MS", system-ui, sans-serif';
+const OUT = '#2b1607', SEPIA = '#3b2410';
 const INK = '#f7f0da', GOLD = '#ecCB73', GOLD_D = '#8f7030', DARK = '#16221a', SHADOW = 'rgba(8,14,10,0.78)';
 
 export class UI {
@@ -13,20 +15,26 @@ export class UI {
     this.heartShake = 0; this.heartPulse = 0; this.dewPulse = 0; this.dewShown = 0; this.hud = 0; this.hudT = 0; this.menu = null; this.pause = false; this.titleA = 0; this.fin = 0; this.toast = null; this.black = 0; this.bossLag = 1; this.pauseA = 0; this.dlgA = 0;
   }
   resize(w, h) { const d = Math.min(devicePixelRatio || 1, 2); this.c.width = w * d; this.c.height = h * d; this.W = w * d; this.H = h * d; this.s = this.H / 720; }
-  say(who, name, text, opts = {}) { this.dialog = { who, name, text, n: 0, lines: null, done: false, voice: opts.voice || 'talk', choice: opts.choice || null, sel: 0, tick: 0 }; }
+  // Marcas en el texto: *énfasis*  ~ondulado~  ^grito^  y | para una pausa.
+  say(who, name, text, opts = {}) {
+    const chars = []; let st = '', pause = 0;
+    for (const ch of text) { if (ch === '*') st = st === 'em' ? '' : 'em'; else if (ch === '~') st = st === 'wave' ? '' : 'wave'; else if (ch === '^') st = st === 'shout' ? '' : 'shout'; else if (ch === '|') pause += 0.38; else { chars.push({ ch, st, pause }); pause = 0; } }
+    this.dialog = { who, name, text: chars.map((q) => q.ch).join(''), chars, laid: false, t: 0, end: 1e9, shown: 0, done: false, voice: opts.voice || 'talk', cps: opts.cps || 44, accent: opts.accent || null, choice: opts.choice || null, sel: 0, born: 0 };
+  }
   showZone(name) { this.zoneName = name; this.zoneT = 0; }
 
   update(g, dt) {
     const d = this.dialog;
     if (d) {
-      if (!d.done) {
-        const before = Math.floor(d.n); d.n += dt * 46;
-        if (Math.floor(d.n) > before && before % 3 === 0 && /[\wáéíóúñ]/i.test(d.text[before] || '')) g.sfx(d.voice);
-        if (d.n >= d.text.length) { d.n = d.text.length; d.done = true; }
+      d.born += dt;
+      if (!d.done && d.laid) {
+        d.t += dt;
+        while (d.shown < d.chars.length && d.chars[d.shown].at <= d.t) { const q = d.chars[d.shown]; if (d.shown % 3 === 0 && /[\wáéíóúñ]/i.test(q.ch)) g.sfx(d.voice); d.shown++; }
+        if (d.t >= d.end) d.done = true;
       }
       if (d.done && d.choice) { const my = g.input.menuY(); if (my) { d.sel = clamp(d.sel - my, 0, d.choice.length - 1); g.sfx('menu'); } }
       if (g.input.hit('action') || g.input.hit('attack')) {
-        if (!d.done) { d.n = d.text.length; d.done = true; } else { d.closed = true; d.result = d.sel; this.dialog = null; g.sfx('next'); }
+        if (!d.done) { d.t = d.end + 1; d.shown = d.chars.length; d.done = true; } else { d.closed = true; d.result = d.sel; this.dialog = null; g.sfx('next'); }
       }
     }
     this.promptA = damp(this.promptA, this.prompt && !this.dialog ? 1 : 0, 14, dt);
@@ -53,13 +61,75 @@ export class UI {
   }
   gold(y0, y1) { const g = this.x.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#fff2b8'); g.addColorStop(0.45, GOLD); g.addColorStop(1, '#b9862e'); return g; }
   rr(x, y, w, h, r) { const c = this.x; r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-  // Panel de la casa: musgo oscuro, filete dorado, línea fina interior y esquinas con rombo.
+  // ---------------------------------------------------------- materiales: todo está hecho de bosque
+  // Tres texturas pintadas una vez (madera, corteza, papel de abedul) con las que se rellena cada pieza.
+  mat(name) {
+    const M = this.mats || (this.mats = {}); if (M[name]) return M[name];
+    const cv = document.createElement('canvas'), N = 256; cv.width = cv.height = N; const q = cv.getContext('2d'); let sd = name.length * 7919 + 13; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const wavy = (y0, amp, k, ph, col, lw, vert) => { q.strokeStyle = col; q.lineWidth = lw; for (const off of [-N, 0, N]) { q.beginPath(); for (let x = 0; x <= N; x += 8) { const y = y0 + off + Math.sin(x / N * Math.PI * 2 * k + ph) * amp; if (vert) { if (x) q.lineTo(y, x); else q.moveTo(y, x); } else if (x) q.lineTo(x, y); else q.moveTo(x, y); } q.stroke(); } };
+    if (name === 'wood') { q.fillStyle = '#a9713a'; q.fillRect(0, 0, N, N); for (let i = 0; i < 90; i++) wavy(R() * N, 1.5 + R() * 4, 1 + Math.floor(R() * 2), R() * 7, R() < 0.55 ? `rgba(66,34,10,${0.07 + R() * 0.2})` : `rgba(255,214,150,${0.06 + R() * 0.16})`, 1 + R() * 3); for (let i = 0; i < 2; i++) { const x = R() * N, y = R() * N; for (let k = 5; k > 0; k--) { q.strokeStyle = `rgba(66,34,10,${0.3 - k * 0.04})`; q.lineWidth = 1.5; q.beginPath(); q.ellipse(x, y, k * 5, k * 2.4, 0, 0, 7); q.stroke(); } } }
+    else if (name === 'bark') { q.fillStyle = '#4d2f15'; q.fillRect(0, 0, N, N); for (let i = 0; i < 46; i++) wavy(R() * N, 2 + R() * 5, 1 + Math.floor(R() * 3), R() * 7, R() < 0.6 ? `rgba(26,12,3,${0.3 + R() * 0.4})` : `rgba(164,112,62,${0.12 + R() * 0.22})`, 1.5 + R() * 5, true); }
+    else { q.fillStyle = '#f2e4bd'; q.fillRect(0, 0, N, N); for (let i = 0; i < 12; i++) { const x = R() * N, y = R() * N, rad = 30 + R() * 40, lt = R() < 0.5, col = lt ? '255,250,228' : '196,160,96'; for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { const g = q.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, rad); g.addColorStop(0, `rgba(${col},${lt ? 0.45 : 0.16})`); g.addColorStop(1, `rgba(${col},0)`); q.fillStyle = g; q.beginPath(); q.arc(x + ox, y + oy, rad, 0, 7); q.fill(); } } for (let i = 0; i < 1100; i++) { q.fillStyle = `rgba(120,84,40,${0.04 + R() * 0.1})`; q.fillRect(R() * N, R() * N, 1 + R() * 1.6, 1 + R() * 1.6); } for (let i = 0; i < 60; i++) { const x = R() * N, y = R() * N, an = R() * 7; q.strokeStyle = `rgba(120,84,40,${0.08 + R() * 0.1})`; q.lineWidth = 0.8; q.beginPath(); q.moveTo(x, y); q.lineTo(x + Math.cos(an) * 12, y + Math.sin(an) * 12); q.stroke(); } }
+    return (M[name] = cv);
+  }
+  fillMat(name, x, y, k = 0.62) { const c = this.x, p = c.createPattern(this.mat(name), 'repeat'); p.setTransform(new DOMMatrix([k * this.s, 0, 0, k * this.s, x, y])); c.fillStyle = p; }
+  // Tabla de madera con canto, bisel, contorno grueso y, si se pide, clavos.
+  plank(x, y, w, h, r = 10, o = {}) {
+    const c = this.x, s = this.s; r *= s; const th = (o.thick ?? 4) * s;
+    this.sh(o.blur ?? 12, 5, 'rgba(0,0,0,0.5)'); c.fillStyle = '#3a200b'; this.rr(x, y + th, w, h, r); c.fill(); this.sh(); c.lineWidth = 3 * s; c.strokeStyle = OUT; c.lineJoin = 'round'; c.stroke();
+    this.fillMat(o.mat || 'wood', x, y); this.rr(x, y, w, h, r); c.fill();
+    const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, o.tone === 'light' ? 'rgba(255,238,190,0.42)' : 'rgba(255,230,170,0.2)'); g.addColorStop(0.5, o.tone === 'light' ? 'rgba(255,226,160,0.2)' : 'rgba(0,0,0,0)'); g.addColorStop(1, o.tone === 'dark' ? 'rgba(30,12,2,0.55)' : 'rgba(40,18,4,0.3)'); c.fillStyle = g; c.fill();
+    if (o.tone === 'dark') { c.fillStyle = 'rgba(30,14,4,0.3)'; c.fill(); }
+    c.save(); this.rr(x, y, w, h, r); c.clip(); c.lineWidth = 2 * s; c.strokeStyle = 'rgba(255,236,190,0.4)'; this.rr(x + 2.5 * s, y + 2.5 * s, w - 5 * s, h + 20 * s, r); c.stroke(); c.restore();
+    c.lineWidth = 3 * s; c.strokeStyle = OUT; this.rr(x, y, w, h, r); c.stroke();
+    if (o.nails) for (const nx of [x + 13 * s, x + w - 13 * s]) { c.fillStyle = OUT; c.beginPath(); c.arc(nx, y + h / 2, 3.4 * s, 0, 7); c.fill(); c.fillStyle = 'rgba(255,230,180,0.6)'; c.beginPath(); c.arc(nx - 1 * s, y + h / 2 - 1 * s, 1.1 * s, 0, 7); c.fill(); }
+  }
+  // Hoja de papel de abedul en un marco de corteza: donde se lee.
   panel(x, y, w, h, r = 16, o = {}) {
-    const c = this.x, s = this.s; r *= s;
-    this.sh(22, 8, 'rgba(0,0,0,0.5)'); const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, 'rgba(30,46,34,0.95)'); g.addColorStop(1, 'rgba(11,19,14,0.96)'); c.fillStyle = g; this.rr(x, y, w, h, r); c.fill(); this.sh();
-    const hl = c.createLinearGradient(0, y, 0, y + h * 0.5); hl.addColorStop(0, 'rgba(255,255,255,0.07)'); hl.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = hl; this.rr(x, y, w, h, r); c.fill();
-    c.lineWidth = 2 * s; c.strokeStyle = this.gold(y, y + h); this.rr(x, y, w, h, r); c.stroke();
-    if (!o.plain) { const i = 6 * s; c.lineWidth = 1 * s; c.strokeStyle = 'rgba(236,203,115,0.28)'; this.rr(x + i, y + i, w - i * 2, h - i * 2, Math.max(2, r - i)); c.stroke(); c.fillStyle = GOLD; for (const [px, py] of [[x + w / 2, y], [x + w / 2, y + h]]) this.diamond(px, py, 5 * s); }
+    const c = this.x, s = this.s, i = (o.frame ?? 11) * s; this.plank(x, y, w, h, r, { mat: 'bark', thick: 5, blur: 20 });
+    const ix = x + i, iy = y + i, iw = w - i * 2, ih = h - i * 2, ir = Math.max(3, r - 5) * s;
+    this.fillMat('paper', ix, iy, 0.8); this.rr(ix, iy, iw, ih, ir); c.fill();
+    c.save(); this.rr(ix, iy, iw, ih, ir); c.clip(); const g = c.createLinearGradient(0, iy, 0, iy + 16 * s); g.addColorStop(0, 'rgba(70,40,10,0.35)'); g.addColorStop(1, 'rgba(70,40,10,0)'); c.fillStyle = g; c.fillRect(ix, iy, iw, 16 * s);
+    const g2 = c.createLinearGradient(0, iy + ih - 30 * s, 0, iy + ih); g2.addColorStop(0, 'rgba(150,104,48,0)'); g2.addColorStop(1, 'rgba(150,104,48,0.22)'); c.fillStyle = g2; c.fillRect(ix, iy + ih - 30 * s, iw, 30 * s); c.restore();
+    c.lineWidth = 2 * s; c.strokeStyle = OUT; this.rr(ix, iy, iw, ih, ir); c.stroke();
+  }
+  // Rodaja de tronco: el hueco donde va cada cosa que se lleva.
+  slot(x, y, r, a = 1) {
+    const c = this.x, s = this.s; c.save(); c.globalAlpha *= a; this.sh(12, 5, 'rgba(0,0,0,0.5)'); c.fillStyle = '#3a200b'; c.beginPath(); c.arc(x, y + 3.5 * s, r, 0, 7); c.fill(); this.sh();
+    this.fillMat('bark', x - r, y - r, 0.5); c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.lineWidth = 3 * s; c.strokeStyle = OUT; c.stroke();
+    const ri = r * 0.8, g = c.createRadialGradient(x - ri * 0.2, y - ri * 0.3, ri * 0.1, x, y, ri); g.addColorStop(0, '#f6e2ae'); g.addColorStop(1, '#cfa767'); c.fillStyle = g; c.beginPath(); c.arc(x, y, ri, 0, 7); c.fill(); c.lineWidth = 1.6 * s; c.strokeStyle = '#5a3414'; c.stroke();
+    c.strokeStyle = 'rgba(140,92,40,0.42)'; c.lineWidth = 1.3 * s; for (const [q, ox, oy] of [[0.78, 0.02, 0.01], [0.56, 0.05, 0.03], [0.34, 0.07, 0.05], [0.14, 0.08, 0.06]]) { c.beginPath(); c.ellipse(x + ox * ri, y + oy * ri, ri * q, ri * q * 0.95, 0.3, 0, 7); c.stroke(); }
+    c.beginPath(); c.moveTo(x + ri * 0.1, y + ri * 0.08); c.lineTo(x + ri * 0.86, y - ri * 0.38); c.stroke(); c.restore();
+  }
+  // Rótulo gordo de la casa: relleno en degradado y contorno marrón grueso.
+  fat(str, x, y, size, o = {}) {
+    const c = this.x, s = this.s; c.save(); c.globalAlpha *= o.a ?? 1; c.font = `${Math.round(size * s)}px ${o.font || FAT}`; c.textAlign = o.align || 'left'; c.textBaseline = o.base || 'alphabetic'; c.lineJoin = 'round';
+    if (o.spacing !== undefined && 'letterSpacing' in c) c.letterSpacing = `${o.spacing * s}px`;
+    c.strokeStyle = OUT; c.lineWidth = Math.max(3, size * 0.24) * s; c.strokeText(str, x, y + size * 0.07 * s); c.strokeText(str, x, y);
+    const g = c.createLinearGradient(0, y - size * 0.75 * s, 0, y + size * 0.1 * s), f = o.fill || ['#fffbe6', '#ffd978']; g.addColorStop(0, f[0]); g.addColorStop(1, f[1]); c.fillStyle = g; c.fillText(str, x, y);
+    if ('letterSpacing' in c) c.letterSpacing = '0px'; c.restore();
+  }
+  acornIcon(x, y, r, hollow) {
+    const c = this.x, s = this.s; c.save(); c.translate(x, y); c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(-r * 0.78, -r * 0.1); c.bezierCurveTo(-r * 0.8, r * 0.7, -r * 0.3, r * 1.15, 0, r * 1.25); c.bezierCurveTo(r * 0.3, r * 1.15, r * 0.8, r * 0.7, r * 0.78, -r * 0.1); c.closePath();
+    const g = c.createLinearGradient(-r, 0, r, 0); g.addColorStop(0, hollow ? '#d9c79a' : '#ffc65a'); g.addColorStop(1, hollow ? '#a08a5c' : '#d98422'); c.fillStyle = g; c.fill(); c.lineWidth = Math.max(1.5, r * 0.2); c.strokeStyle = OUT; c.stroke();
+    if (hollow) { c.fillStyle = OUT; c.beginPath(); c.arc(r * 0.15, r * 0.45, r * 0.2, 0, 7); c.fill(); }
+    c.beginPath(); c.moveTo(-r, -r * 0.05); c.bezierCurveTo(-r * 0.95, -r * 0.95, r * 0.95, -r * 0.95, r, -r * 0.05); c.closePath(); c.fillStyle = '#8a5a2a'; c.fill(); c.stroke();
+    c.lineWidth = Math.max(1.5, r * 0.22); c.beginPath(); c.moveTo(0, -r * 0.75); c.quadraticCurveTo(r * 0.1, -r * 1.15, r * 0.35, -r * 1.25); c.stroke(); c.restore();
+  }
+  // La savia cuelga de una ramita: cada gota es un péndulo que tiembla cuando duele.
+  sapTwig(x0, y, n, hp, T, o = {}) {
+    const c = this.x, s = this.s, r = (o.r || 14) * s, sp = r * 2.65, x1 = x0 + (n - 1) * sp + r * 1.9, shake = o.shake || 0, pulse = o.pulse || 0, low = hp <= 2;
+    const path = () => { c.beginPath(); c.moveTo(o.from ?? x0 - r * 2.4, y - r * 0.5); c.quadraticCurveTo((x0 + x1) / 2, y + r * 0.42, x1, y - r * 0.15); };
+    c.lineCap = 'round'; this.sh(6, 3, 'rgba(0,0,0,0.45)'); path(); c.lineWidth = r * 0.72; c.strokeStyle = OUT; c.stroke(); this.sh(); path(); c.lineWidth = r * 0.42; c.strokeStyle = '#8a5526'; c.stroke();
+    c.save(); c.translate(0, -r * 0.09); path(); c.lineWidth = r * 0.1; c.strokeStyle = 'rgba(255,214,150,0.55)'; c.stroke(); c.restore();
+    for (const [lx, rot, col] of [[x1 + r * 0.25, -0.5, '#8fbf3a'], [x1 - r * 0.5, -1.9, '#6fa32c']]) { c.save(); c.translate(lx, y - r * 0.2); c.rotate(rot + Math.sin(T * 1.7 + lx) * 0.08); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(r * 0.5, -r * 0.55, r * 1.15, 0); c.quadraticCurveTo(r * 0.5, r * 0.5, 0, 0); c.fillStyle = col; c.fill(); c.lineWidth = 1.8 * s; c.strokeStyle = '#1e3a0e'; c.lineJoin = 'round'; c.stroke(); c.restore(); }
+    for (let k = 0; k < n; k++) {
+      const v = clamp(hp - k * 2, 0, 2) / 2, last = v > 0 && hp - k * 2 <= 2, hx = x0 + k * sp, u = (hx - (x0 - r * 2.4)) / (x1 - (x0 - r * 2.4)), hy = y - r * 0.5 * (1 - u) * (1 - u) + 2 * u * (1 - u) * r * 0.42 - r * 0.15 * u * u + r * 0.12;
+      const ang = Math.sin(T * 1.6 + k * 0.9) * 0.05 + shake * Math.sin(T * 34 + k * 2) * 0.4, pul = 1 + (low && v > 0 ? Math.sin(T * 9) * 0.1 : 0) + (last ? Math.sin(T * 3) * 0.04 : 0) + pulse * 0.28 * Math.sin((pulse + k * 0.1) * 9);
+      c.save(); c.translate(hx, hy); c.rotate(ang); c.lineWidth = 2.6 * s; c.strokeStyle = OUT; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, r * 0.55); c.stroke(); this.drop(0, r * 0.45 + r * 1.3 * pul, r * pul, 'sap', v >= 1 ? 1 : v > 0 ? 0.5 : 0); c.restore();
+    }
+    c.lineCap = 'butt';
   }
   diamond(x, y, r) { const c = this.x; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill(); }
   // Filete con rombo y dos hojitas: separa y remata títulos.
@@ -73,7 +143,7 @@ export class UI {
   // Gota de cristal: savia (ámbar) o rocío (agua). frac: 0, 0.5 o 1.
   drop(x, y, r, kind = 'sap', frac = 1) {
     const c = this.x, A = kind === 'sap' ? ['#fff4c8', '#ffc44d', '#e67a12', '#9c4308', 'rgba(74,28,4,0.95)'] : ['#ffffff', '#b9f3f2', '#47bccb', '#1c7286', 'rgba(8,48,62,0.95)'];
-    this.sh(6, 2.5, 'rgba(0,0,0,0.5)'); this.dropPath(x, y, r); c.fillStyle = 'rgba(16,13,10,0.62)'; c.fill(); this.sh();
+    this.sh(6, 2.5, 'rgba(0,0,0,0.5)'); this.dropPath(x, y, r); c.fillStyle = 'rgba(40,24,10,0.7)'; c.fill(); this.sh();
     if (frac > 0) {
       c.save(); this.dropPath(x, y, r); c.clip(); if (frac < 1) { c.beginPath(); c.rect(x - r * 1.2, y - r * 1.5, r * 1.2, r * 3.2); c.clip(); }
       const g = c.createRadialGradient(x - r * 0.3, y - r * 0.05, r * 0.08, x, y + r * 0.35, r * 1.5); g.addColorStop(0, A[0]); g.addColorStop(0.3, A[1]); g.addColorStop(0.75, A[2]); g.addColorStop(1, A[3]); c.fillStyle = g; c.fillRect(x - r * 1.3, y - r * 1.5, r * 2.6, r * 3.2);
@@ -81,7 +151,7 @@ export class UI {
       c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.ellipse(x - r * 0.38, y + r * 0.05, r * 0.15, r * 0.3, 0.5, 0, 7); c.fill(); c.beginPath(); c.arc(x - r * 0.2, y - r * 0.42, r * 0.08, 0, 7); c.fill();
       c.restore();
     }
-    this.dropPath(x, y, r); c.lineWidth = Math.max(1.2, r * 0.13); c.strokeStyle = frac > 0 ? A[4] : 'rgba(240,225,180,0.38)'; c.stroke();
+    this.dropPath(x, y, r); c.lineJoin = 'round'; c.lineWidth = Math.max(1.6, r * 0.19); c.strokeStyle = frac > 0 ? (kind === 'sap' ? OUT : '#0a3442') : 'rgba(43,22,7,0.9)'; c.stroke();
   }
   leafIcon(x, y, L, rot = 0) { // la Marcescente
     const c = this.x, s = this.s, N = 16, w = (t) => L * 0.21 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.96 + 0.02)), 0.7) * (0.66 + 0.34 * Math.abs(Math.cos(t * Math.PI * 4.5)));
@@ -96,23 +166,21 @@ export class UI {
     c.lineWidth = 0.9 * s; c.strokeStyle = 'rgba(110,80,34,0.7)'; for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(-z * 0.1 + k * z * 0.2, -z * 0.02); c.lineTo(z * 0.25 + k * z * 0.2, -z * 0.3 + k * z * 0.04); c.stroke(); }
     const sg = c.createRadialGradient(-z * 0.42, -z * 0.06, 1, -z * 0.36, 0, z * 0.3); sg.addColorStop(0, '#b98548'); sg.addColorStop(1, '#5c3a18'); c.fillStyle = sg; c.beginPath(); c.ellipse(-z * 0.36, 0, z * 0.3, z * 0.24, 0, 0, 7); c.fill(); c.strokeStyle = '#3a220c'; c.stroke(); c.restore();
   }
-  key(label, x, y, h) { // tecla con canto; devuelve el ancho
-    const c = this.x, s = this.s; c.font = `700 ${Math.round(h * 0.54)}px ${UI_FONT}`; const w = Math.max(h, c.measureText(label).width + h * 0.62), r = h * 0.26, t = y - h / 2;
-    this.sh(5, 2, 'rgba(0,0,0,0.45)'); c.fillStyle = '#8f8563'; this.rr(x, t + 2.5 * s, w, h, r); c.fill(); this.sh();
-    const g = c.createLinearGradient(0, t, 0, t + h); g.addColorStop(0, '#fffbea'); g.addColorStop(1, '#e6dcb8'); c.fillStyle = g; this.rr(x, t - 1 * s, w, h, r); c.fill();
-    c.lineWidth = 1 * s; c.strokeStyle = 'rgba(60,50,24,0.55)'; this.rr(x, t - 1 * s, w, h, r); c.stroke();
-    c.fillStyle = '#2a3220'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, x + w / 2, y - 0.5 * s);
+  key(label, x, y, h) { // ficha de abedul con la letra grabada; devuelve el ancho
+    const c = this.x, s = this.s; c.font = `${Math.round(h * 0.56)}px ${FAT}`; const w = Math.max(h, c.measureText(label).width + h * 0.62), r = h * 0.28, t = y - h / 2;
+    this.sh(4, 2, 'rgba(0,0,0,0.4)'); c.fillStyle = '#7a5a30'; this.rr(x, t + 2.5 * s, w, h, r); c.fill(); this.sh(); c.lineJoin = 'round'; c.lineWidth = 2.4 * s; c.strokeStyle = OUT; c.stroke();
+    const g = c.createLinearGradient(0, t, 0, t + h); g.addColorStop(0, '#fff8de'); g.addColorStop(1, '#e8d3a0'); c.fillStyle = g; this.rr(x, t - 1 * s, w, h, r); c.fill(); c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,0.7)'; c.fillText(label, x + w / 2, y + 1.2 * s); c.fillStyle = SEPIA; c.fillText(label, x + w / 2, y);
     return w;
   }
-  keyW(label, h) { const c = this.x; c.font = `700 ${Math.round(h * 0.54)}px ${UI_FONT}`; return Math.max(h, c.measureText(label).width + h * 0.62); }
+  keyW(label, h) { const c = this.x; c.font = `${Math.round(h * 0.56)}px ${FAT}`; return Math.max(h, c.measureText(label).width + h * 0.62); }
   // Fila de teclas con su rótulo dentro de una pastilla; devuelve el ancho total.
   hints(items, cx, y, a = 1, size = 21) {
-    const c = this.x, s = this.s, kh = 30 * s, gap = 26 * s, f = `600 ${Math.round(size * s)}px ${UI_FONT}`; let tot = 0; const ws = items.map(([k, l]) => { c.font = f; const lw = c.measureText(l).width; const kw = this.keyW(k, kh); tot += kw + 10 * s + lw; return [kw, lw]; }); tot += gap * (items.length - 1);
-    const pw = tot + 44 * s, ph = 50 * s; c.save(); c.globalAlpha = a; this.sh(14, 5, 'rgba(0,0,0,0.45)'); c.fillStyle = 'rgba(14,23,17,0.82)'; this.rr(cx - pw / 2, y - ph / 2, pw, ph, ph / 2); c.fill(); this.sh(); c.lineWidth = 1.4 * s; c.strokeStyle = 'rgba(236,203,115,0.6)'; c.stroke();
-    let x = cx - tot / 2; items.forEach(([k, l], i) => { this.key(k, x, y, kh); c.font = f; c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(l, x + ws[i][0] + 10 * s, y + 1 * s); x += ws[i][0] + 10 * s + ws[i][1] + gap; });
+    const c = this.x, s = this.s, kh = 30 * s, gap = 28 * s, f = `${Math.round(size * s)}px ${FAT}`; let tot = 0; const ws = items.map(([k, l]) => { c.font = f; const lw = c.measureText(l).width; const kw = this.keyW(k, kh); tot += kw + 10 * s + lw; return [kw, lw]; }); tot += gap * (items.length - 1);
+    const pw = tot + 64 * s, ph = 50 * s; c.save(); c.globalAlpha = a; this.plank(cx - pw / 2, y - ph / 2, pw, ph, 12, { nails: true });
+    let x = cx - tot / 2; items.forEach(([k, l], i) => { this.key(k, x, y, kh); this.fat(l, x + ws[i][0] + 10 * s, y + 1 * s, size, { base: 'middle' }); x += ws[i][0] + 10 * s + ws[i][1] + gap; });
     c.restore(); return pw;
   }
-  slot(x, y, r, a = 1) { const c = this.x, s = this.s; c.save(); c.globalAlpha *= a; this.sh(12, 4, 'rgba(0,0,0,0.5)'); const g = c.createRadialGradient(x, y - r * 0.4, r * 0.1, x, y, r); g.addColorStop(0, 'rgba(44,64,46,0.92)'); g.addColorStop(1, 'rgba(10,18,13,0.94)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); this.sh(); c.lineWidth = 2.4 * s; c.strokeStyle = this.gold(y - r, y + r); c.stroke(); c.lineWidth = 1 * s; c.strokeStyle = 'rgba(236,203,115,0.3)'; c.beginPath(); c.arc(x, y, r - 5 * s, 0, 7); c.stroke(); c.restore(); }
   wrap(text, maxW, font) { const c = this.x; c.font = font; const out = []; for (const para of text.split('\n')) { let line = ''; for (const w of para.split(' ')) { const t = line ? line + ' ' + w : w; if (c.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; } out.push(line); } return out; }
 
   // ------------------------------------------------------------ pantalla
@@ -129,14 +197,14 @@ export class UI {
       const bw = 520 * s, bx = W / 2 - bw / 2, by = H - 58 * s, bh = 14 * s, a = this.bossShow; c.save(); c.globalAlpha = a;
       this.text(this.boss.name, W / 2, by - 16 * s, 23, { align: 'center', font: TITLE_FONT, weight: 700, spacing: 2.5, a, color: '#ffe9b0' });
       c.font = `700 ${Math.round(23 * s)}px ${TITLE_FONT}`; const nw = c.measureText(this.boss.name).width / 2 + 40 * s; c.globalAlpha = a; c.fillStyle = GOLD; this.diamond(W / 2 - nw, by - 23 * s, 4 * s); this.diamond(W / 2 + nw, by - 23 * s, 4 * s);
-      this.sh(10, 3, 'rgba(0,0,0,0.6)'); c.fillStyle = 'rgba(12,16,10,0.92)'; this.rr(bx - 4 * s, by - 4 * s, bw + 8 * s, bh + 8 * s, 11 * s); c.fill(); this.sh();
-      c.save(); this.rr(bx, by, bw, bh, 7 * s); c.clip();
+      this.plank(bx - 9 * s, by - 8 * s, bw + 18 * s, bh + 16 * s, 14, { mat: 'bark', thick: 4 });
+      c.save(); this.rr(bx, by, bw, bh, 7 * s); c.clip(); c.fillStyle = '#1c0e05'; c.fillRect(bx, by, bw, bh);
       c.fillStyle = 'rgba(255,240,200,0.85)'; c.fillRect(bx, by, bw * this.bossLag, bh);
-      const gr = c.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, '#ff9a52'); gr.addColorStop(0.5, '#e2502a'); gr.addColorStop(1, '#a82a16'); c.fillStyle = gr; c.fillRect(bx, by, bw * this.bossA, bh);
-      c.fillStyle = 'rgba(255,255,255,0.32)'; c.fillRect(bx, by + 2 * s, bw * this.bossA, 3 * s);
-      c.fillStyle = 'rgba(12,16,10,0.6)'; for (let k = 1; k < 4; k++) c.fillRect(bx + bw * k / 4 - 1 * s, by, 2 * s, bh);
-      c.restore(); c.lineWidth = 2 * s; c.strokeStyle = this.gold(by - 4 * s, by + bh + 4 * s); this.rr(bx - 4 * s, by - 4 * s, bw + 8 * s, bh + 8 * s, 11 * s); c.stroke();
-      c.fillStyle = GOLD; this.diamond(bx - 4 * s, by + bh / 2, 7 * s); this.diamond(bx + bw + 4 * s, by + bh / 2, 7 * s); c.restore();
+      const gr = c.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, '#ffb35a'); gr.addColorStop(0.5, '#e8562a'); gr.addColorStop(1, '#a32612'); c.fillStyle = gr; c.fillRect(bx, by, bw * this.bossA, bh);
+      c.fillStyle = 'rgba(255,255,255,0.38)'; c.fillRect(bx, by + 2 * s, bw * this.bossA, 3 * s);
+      c.fillStyle = 'rgba(28,14,5,0.7)'; for (let k = 1; k < 4; k++) c.fillRect(bx + bw * k / 4 - 1 * s, by, 2 * s, bh);
+      c.restore(); c.lineWidth = 2 * s; c.strokeStyle = OUT; this.rr(bx, by, bw, bh, 7 * s); c.stroke();
+      for (const kx of [bx - 16 * s, bx + bw + 16 * s]) this.slot(kx, by + bh / 2, 17 * s); c.restore();
     }
     // nombre de la zona
     if (this.zoneT < 4.2 && this.zoneName) {
@@ -167,44 +235,79 @@ export class UI {
   }
   drawHud(g, hud) {
     const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time, sv = g.save, m = 30 * s; c.save(); c.globalAlpha = hud;
-    // savia
-    const n = sv.maxHp / 2, r = 14 * s, low = sv.hp <= 2;
-    for (let k = 0; k < n; k++) {
-      const v = clamp(sv.hp - k * 2, 0, 2) / 2, last = v > 0 && sv.hp - k * 2 <= 2;
-      const jx = this.heartShake * Math.sin(T * 60 + k) * 4 * s, pul = 1 + (low && v > 0 ? Math.sin(T * 9) * 0.1 : 0) + (last ? Math.sin(T * 3) * 0.035 : 0) + this.heartPulse * 0.25 * Math.sin((this.heartPulse + k * 0.1) * 9);
-      this.drop(m + r + (k % 10) * r * 2.5 + jx, m + r * 1.2 + Math.floor(k / 10) * r * 3, r * pul, 'sap', v >= 1 ? 1 : v > 0 ? 0.5 : 0);
-    }
-    // rocío: pastilla con gota y cifra
-    const num = String(Math.floor(this.dewShown)); c.font = `700 ${Math.round(25 * s)}px ${UI_FONT}`; const tw = c.measureText(num).width, ph = 40 * s, pw = tw + 62 * s, px = W - m - pw, py = m - 2 * s, dp = 1 + this.dewPulse * 0.3;
-    this.sh(12, 4, 'rgba(0,0,0,0.45)'); c.fillStyle = 'rgba(14,23,17,0.72)'; this.rr(px, py, pw, ph, ph / 2); c.fill(); this.sh(); c.lineWidth = 1.4 * s; c.strokeStyle = 'rgba(236,203,115,0.6)'; c.stroke();
-    this.drop(px + 22 * s, py + ph / 2 - 1 * s, 9.5 * s * dp, 'dew'); c.font = `700 ${Math.round(25 * s)}px ${UI_FONT}`; c.fillStyle = INK; c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(num, px + pw - 18 * s, py + ph / 2 + 1 * s);
-    // lo que lleva: hoja y sámara
-    const R = 31 * s; let bx = W - m - R, by = H - m - R;
-    if (sv.flags.samara) { const a = g.samaraOut ? 0.45 : 1; this.slot(bx, by, R, a); c.globalAlpha = hud * a; this.samaraIcon(bx - 4 * s, by + 3 * s, 26 * s); c.globalAlpha = hud; this.key('I', bx + R * 0.35, by + R * 0.88, 22 * s); bx -= R * 2 + 16 * s; }
-    if (sv.flags.leaf) { this.slot(bx, by, R); this.leafIcon(bx, by - 1 * s, 42 * s, 0.6); this.key('J', bx + R * 0.35, by + R * 0.88, 22 * s); }
+    // savia: gotas colgando de una ramita que entra por el borde
+    this.sapTwig(m + 22 * s, m + 4 * s, sv.maxHp / 2, sv.hp, T, { shake: this.heartShake, pulse: this.heartPulse, from: -12 * s });
+    // rocío: tablilla colgada de dos cuerdas, que se balancea al sumar
+    const num = String(Math.floor(this.dewShown)); c.font = `${Math.round(27 * s)}px ${FAT}`; const tw = c.measureText(num).width, ph = 44 * s, pw = tw + 74 * s, py = 26 * s;
+    c.save(); c.translate(W - m - pw / 2, 0); c.rotate(Math.sin(T * 1.3) * 0.012 + this.dewPulse * 0.07 * Math.sin(T * 22));
+    for (const rx of [-pw / 2 + 16 * s, pw / 2 - 16 * s]) { c.lineCap = 'butt'; c.strokeStyle = OUT; c.lineWidth = 5 * s; c.beginPath(); c.moveTo(rx, -4 * s); c.lineTo(rx, py + 4 * s); c.stroke(); c.strokeStyle = '#d2b074'; c.lineWidth = 2.2 * s; c.setLineDash([4 * s, 3 * s]); c.stroke(); c.setLineDash([]); }
+    this.plank(-pw / 2, py, pw, ph, 11, { nails: false }); this.drop(-pw / 2 + 25 * s, py + ph / 2 - 1 * s, 10.5 * s * (1 + this.dewPulse * 0.3), 'dew'); this.fat(num, pw / 2 - 17 * s, py + ph / 2 + 1 * s, 27, { align: 'right', base: 'middle' });
     c.restore();
+    // lo que lleva: hoja y sámara sobre rodajas de tronco
+    const R = 33 * s; let bx = W - m - R, by = H - m - R;
+    if (sv.flags.samara) { const a = g.samaraOut ? 0.45 : 1; this.slot(bx, by, R, a); c.globalAlpha = hud * a; this.samaraIcon(bx - 4 * s, by + 3 * s, 26 * s); c.globalAlpha = hud; this.key('I', bx + R * 0.35, by + R * 0.88, 23 * s); bx -= R * 2 + 16 * s; }
+    if (sv.flags.leaf) { this.slot(bx, by, R); this.leafIcon(bx, by - 1 * s, 44 * s, 0.6); this.key('J', bx + R * 0.35, by + R * 0.88, 23 * s); }
+    c.restore();
+  }
+  project(g, x, y, z) {
+    const v = g.cam.view, pr = g.cam.proj; if (!v || !pr) return null;
+    const vx = v[0] * x + v[4] * y + v[8] * z + v[12], vy = v[1] * x + v[5] * y + v[9] * z + v[13], vz = v[2] * x + v[6] * y + v[10] * z + v[14]; if (vz > -0.1) return null;
+    return [(pr[0] * vx / -vz * 0.5 + 0.5) * this.W, (1 - (pr[5] * vy / -vz * 0.5 + 0.5)) * this.H];
+  }
+  // Reparte el texto en líneas y le da a cada letra su sitio y su instante.
+  layDialog(d, maxW, font, center) {
+    const c = this.x; c.font = font; const words = []; let cur = [];
+    for (const q of d.chars) { if (q.ch === ' ') { words.push(cur); cur = []; } else if (q.ch === '\n') { words.push(cur); words.push(null); cur = []; } else cur.push(q); } words.push(cur);
+    const lines = [[]]; let lw = 0; const sp = c.measureText(' ').width;
+    for (const w of words) { if (w === null) { lines.push([]); lw = 0; continue; } if (!w.length) continue; const ww = c.measureText(w.map((q) => q.ch).join('')).width; if (lw > 0 && lw + sp + ww > maxW) { lines.push([]); lw = 0; } const L = lines[lines.length - 1]; if (L.length) { L.push({ ch: ' ', st: '', pause: 0, sp: true }); lw += sp; } for (const q of w) L.push(q); lw += ww; }
+    let t = 0.12; d.lines = lines.length; d.out = [];
+    lines.forEach((L, li) => { const str = L.map((q) => q.ch).join(''), tw = c.measureText(str).width; L.forEach((q, i) => { q.x = c.measureText(str.slice(0, i)).width + (center ? (maxW - tw) / 2 : 0); q.line = li; t += (q.pause || 0) + 1 / d.cps; q.at = t; if (',;:'.includes(q.ch)) t += 0.12; else if ('.!?…'.includes(q.ch)) t += 0.26; d.out.push(q); }); });
+    d.chars = d.out; d.end = t; d.laid = true;
+  }
+  glyphs(d, x0, y0, lh, size, font, col, em, T) {
+    const c = this.x, s = this.s; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    for (let i = 0; i < d.chars.length; i++) {
+      const q = d.chars[i]; if (q.at > d.t || q.sp) continue; const k = clamp((d.t - q.at) / 0.1, 0, 1), e = 1 - (1 - k) * (1 - k); let x = x0 + q.x, y = y0 + q.line * lh + (1 - e) * 7 * s, sz = size;
+      if (q.st === 'wave') y += Math.sin(T * 7 + i * 0.55) * 2.6 * s; else if (q.st === 'shout') { sz = size * 1.16; x += Math.sin(T * 43 + i * 7) * 1.3 * s; y += Math.cos(T * 37 + i * 5) * 1.3 * s; } else if (q.st === 'em') y -= Math.sin(Math.min(1, (d.t - q.at) / 0.28) * Math.PI) * 4 * s;
+      c.font = font(sz, q.st); c.globalAlpha = this.dlgA * e; c.fillStyle = q.st === 'em' || q.st === 'shout' ? em : col; c.fillText(q.ch, x, y);
+    }
   }
   drawDialog(g, d, a) {
     const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time;
-    const bw = Math.min(W - 80 * s, 880 * s), bh = 152 * s, bx = W / 2 - bw / 2, by = H - bh - 40 * s - H * 0.115 * this.bars * 0.2 + (1 - a) * 18 * s, pad = 34 * s;
-    c.save(); c.globalAlpha = a; this.panel(bx, by, bw, bh, 18);
-    const font = `500 ${Math.round(25 * s)}px ${UI_FONT}`;
-    if (!d.lines) d.lines = this.wrap(d.text, bw - pad * 2, font);
-    if (d.name) { // placa del nombre
-      c.font = `700 ${Math.round(21 * s)}px ${TITLE_FONT}`; const nw = c.measureText(d.name).width + 44 * s, nh = 36 * s, nx = bx + 30 * s, ny = by - nh / 2;
-      this.sh(8, 3, 'rgba(0,0,0,0.5)'); const pg = c.createLinearGradient(0, ny, 0, ny + nh); pg.addColorStop(0, '#fff6cf'); pg.addColorStop(1, '#dcc07a'); c.fillStyle = pg; this.rr(nx, ny, nw, nh, 9 * s); c.fill(); this.sh();
-      c.lineWidth = 1.4 * s; c.strokeStyle = '#7a5c22'; c.stroke(); c.fillStyle = '#7a5c22'; this.diamond(nx + 13 * s, ny + nh / 2, 3.2 * s); this.diamond(nx + nw - 13 * s, ny + nh / 2, 3.2 * s);
-      c.fillStyle = '#2a2410'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(d.name, nx + nw / 2, ny + nh / 2 + 1 * s);
+    if (!d.who && !d.name) return this.drawCaption(g, d, a);
+    const bw = Math.min(W - 80 * s, 880 * s), pad = 44 * s, font = (z, st) => `${st === 'em' || st === 'shout' ? 700 : 500} ${Math.round(z * s)}px ${UI_FONT}`;
+    if (!d.laid) this.layDialog(d, bw - pad * 2, font(25, ''), false);
+    const pop = 1 + 0.035 * Math.exp(-d.born * 9) * Math.cos(d.born * 22), bh = (d.lines > 2 ? 172 : 156) * s, bx = W / 2 - bw / 2, by = H - bh - 34 * s - H * 0.115 * this.bars * 0.25 + (1 - a) * 18 * s;
+    const acc = d.accent || '#b0481a'; c.save(); c.globalAlpha = a; c.translate(W / 2, by + bh); c.scale(pop, pop); c.translate(-W / 2, -(by + bh));
+    // rabillo hacia quien habla, del mismo papel: la caja sabe de quién es la frase
+    let left = false, tail = null; const sp = d.who && d.who.x !== undefined ? this.project(g, d.who.x, d.who.y + (d.who.hy || 1.2), d.who.z) : null;
+    if (sp && sp[1] < by - 20 * s) { const tx = clamp(sp[0], bx + 120 * s, bx + bw - 120 * s), dx = sp[0] - tx, dy = sp[1] - by, dl = Math.hypot(dx, dy) || 1, L = Math.min(40 * s, dl * 0.5); left = tx > W / 2; tail = [tx, tx + dx / dl * L, by + dy / dl * L]; }
+    if (tail) { c.beginPath(); c.moveTo(tail[0] - 19 * s, by + 4 * s); c.lineTo(tail[1], tail[2]); c.lineTo(tail[0] + 19 * s, by + 4 * s); c.closePath(); c.lineJoin = 'round'; c.lineWidth = 6 * s; c.strokeStyle = OUT; c.stroke(); c.fillStyle = '#5a3819'; c.fill(); }
+    this.panel(bx, by, bw, bh, 20);
+    if (tail) { c.beginPath(); c.moveTo(tail[0] - 9 * s, by + 14 * s); c.lineTo(tail[1] + (tail[0] - tail[1]) * 0.3, tail[2] + (by - tail[2]) * 0.3); c.lineTo(tail[0] + 9 * s, by + 14 * s); c.closePath(); c.fillStyle = '#f2e4bd'; c.fill(); }
+    if (d.name) { // tablilla con el nombre, clavada en el lado contrario al rabillo
+      c.font = `${Math.round(21 * s)}px ${FAT}`; const nw = c.measureText(d.name).width + 60 * s, nh = 40 * s, k = Math.min(1, d.born * 7), nx = left ? bx + 34 * s : bx + bw - nw - 34 * s, ny = by - nh * 0.62 + (1 - k) * 8 * s;
+      c.save(); c.translate(nx + nw / 2, ny + nh / 2); c.rotate((left ? -1 : 1) * 0.025); this.plank(-nw / 2, -nh / 2, nw, nh, 9, { nails: true, tone: 'light', thick: 3 }); this.fat(d.name, 0, 1 * s, 21, { align: 'center', base: 'middle' }); c.restore();
     }
-    c.font = font; c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; let left = Math.floor(d.n);
-    const y0 = by + (d.lines.length > 2 ? 50 : 58) * s; d.lines.forEach((ln, k) => { if (left <= 0) return; c.fillText(ln.slice(0, left), bx + pad, y0 + k * 35 * s); left -= ln.length + 1; });
+    this.glyphs(d, bx + pad, by + (d.lines > 2 ? 56 : d.lines > 1 ? 68 : 88) * s, 37 * s, 25, font, SEPIA, acc, T); c.globalAlpha = a;
     if (d.done && d.choice) d.choice.forEach((ch, k) => {
-      const cw = 210 * s, chh = 44 * s, cx = bx + bw - cw - 22 * s, cy = by - 30 * s - (d.choice.length - 1 - k) * 52 * s, sel = k === d.sel;
-      if (sel) { this.sh(10, 3, 'rgba(0,0,0,0.5)'); const pg = c.createLinearGradient(0, cy - chh / 2, 0, cy + chh / 2); pg.addColorStop(0, '#fff6cf'); pg.addColorStop(1, '#dcc07a'); c.fillStyle = pg; this.rr(cx, cy - chh / 2, cw, chh, chh / 2); c.fill(); this.sh(); c.lineWidth = 1.4 * s; c.strokeStyle = '#7a5c22'; c.stroke(); this.drop(cx + 24 * s + Math.sin(T * 6) * 2 * s, cy - 1 * s, 7.5 * s, 'sap'); }
-      else { c.fillStyle = 'rgba(14,23,17,0.9)'; this.rr(cx, cy - chh / 2, cw, chh, chh / 2); c.fill(); c.lineWidth = 1.2 * s; c.strokeStyle = 'rgba(236,203,115,0.5)'; c.stroke(); }
-      c.fillStyle = sel ? '#2a2410' : INK; c.font = `${sel ? 700 : 500} ${Math.round(22 * s)}px ${UI_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, cx + cw / 2 + (sel ? 8 * s : 0), cy + 1 * s);
+      const sel = k === d.sel, cw = (sel ? 226 : 206) * s, chh = 46 * s, cx = bx + bw - 232 * s + (226 * s - cw) / 2, cy = by - 40 * s - (d.choice.length - 1 - k) * 58 * s - (left ? 0 : 34 * s);
+      this.plank(cx, cy - chh / 2, cw, chh, 10, { tone: sel ? 'light' : 'dark', nails: true, thick: 3 });
+      if (sel) this.leafIcon(cx - 14 * s + Math.sin(T * 6) * 3 * s, cy - 1 * s, 30 * s, 1.25);
+      this.fat(ch, cx + cw / 2, cy + 1 * s, sel ? 23 : 21, { align: 'center', base: 'middle', a: sel ? 1 : 0.78 });
     });
-    else if (d.done) { c.fillStyle = GOLD; this.diamond(bx + bw - 36 * s, by + bh - 28 * s + Math.sin(T * 6) * 3 * s, 6 * s); }
+    else if (d.done) this.acornIcon(bx + bw - 44 * s, by + bh - 44 * s + Math.abs(Math.sin(T * 5)) * -5 * s, 8.5 * s);
+    c.restore();
+  }
+  // La voz que cuenta: sin caja, como el pie de una lámina.
+  drawCaption(g, d, a) {
+    const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time, mw = Math.min(W - 160 * s, 820 * s), font = (z, st) => `italic ${st === 'em' || st === 'shout' ? 700 : 500} ${Math.round(z * s)}px ${TITLE_FONT}`;
+    if (!d.laid) this.layDialog(d, mw, font(28, ''), true);
+    const lh = 40 * s, th = d.lines * lh, y0 = H - 74 * s - th + lh * 0.75 - H * 0.115 * this.bars * 0.3;
+    c.save(); c.globalAlpha = a; const bg = c.createLinearGradient(0, y0 - 110 * s, 0, H); bg.addColorStop(0, 'rgba(6,12,8,0)'); bg.addColorStop(0.45, 'rgba(6,12,8,0.72)'); bg.addColorStop(1, 'rgba(6,12,8,0.9)'); c.fillStyle = bg; c.fillRect(0, y0 - 110 * s, W, H - y0 + 110 * s);
+    this.flourish(W / 2, y0 - 44 * s, 150 * s * Math.min(1, d.born * 3), a);
+    this.sh(8, 2, 'rgba(0,0,0,0.8)'); this.glyphs(d, W / 2 - mw / 2, y0, lh, 28, font, '#fbf4dc', '#ffe08a', T); this.sh(); c.globalAlpha = a;
+    if (d.done) { c.fillStyle = GOLD; this.diamond(W / 2, y0 + th - lh + 30 * s + Math.sin(T * 6) * 3 * s, 5.5 * s); }
     c.restore();
   }
   logo(cx, y, size, a) {
@@ -223,27 +326,37 @@ export class UI {
     this.text('y la hoja que no cae', W / 2, y + 54 * s, 33, { align: 'center', font: TITLE_FONT, italic: true, weight: 500, a, spacing: 2.5, blur: 12 });
     this.flourish(W / 2, y + 84 * s, 200 * s, a);
     const m = this.menu;
-    if (m) m.items.forEach((it, k) => {
-      const sel = k === m.sel, yy = H * 0.74 + k * 54 * s; c.font = `${sel ? 700 : 500} ${Math.round(30 * s)}px ${TITLE_FONT}`; const tw = c.measureText(it).width;
-      this.text(it, W / 2, yy, 30, { align: 'center', font: TITLE_FONT, a: a * (sel ? 1 : 0.62), color: sel ? '#ffe08a' : INK, weight: sel ? 700 : 500, spacing: 1 });
-      if (sel) { c.globalAlpha = a; const o = tw / 2 + 34 * s + Math.sin(T * 4) * 3 * s; this.leafIcon(W / 2 - o, yy - 10 * s, 30 * s, -1.2); this.leafIcon(W / 2 + o, yy - 10 * s, 30 * s, 1.2); c.globalAlpha = 1; }
+    if (m) m.items.forEach((it, k) => { // tablillas de poste: la elegida se adelanta
+      const sel = k === m.sel, yy = H * 0.735 + k * 62 * s, pw = (sel ? 330 : 290) * s, ph = (sel ? 52 : 46) * s; c.save(); c.globalAlpha = a; c.translate(W / 2, yy); c.rotate((k % 2 ? 1 : -1) * 0.012 + (sel ? Math.sin(T * 3) * 0.008 : 0));
+      this.plank(-pw / 2, -ph / 2, pw, ph, 11, { tone: sel ? 'light' : 'dark', nails: true }); this.fat(it, 0, 1 * s, sel ? 28 : 24, { align: 'center', base: 'middle', a: sel ? 1 : 0.75 });
+      if (sel) { const o = pw / 2 + 26 * s + Math.sin(T * 4) * 3 * s; this.leafIcon(-o, -2 * s, 34 * s, 1.25); this.leafIcon(o, -2 * s, 34 * s, -1.25); } c.restore();
     });
-    else this.text('PULSA UNA TECLA', W / 2, H * 0.84, 19, { align: 'center', a: a * (0.8 + 0.2 * Math.sin(T * 3)), spacing: 6, weight: 700 });
+    else this.fat('Pulsa una tecla', W / 2, H * 0.84, 25, { align: 'center', a: a * (0.72 + 0.28 * Math.sin(T * 3)), spacing: 1.5 });
   }
+  // Pausa: un tablón que baja colgado de dos cuerdas, con la hoja de ruta clavada encima.
   drawPause(g, a) {
-    const c = this.x, W = this.W, H = this.H, s = this.s, sv = g.save; c.save(); c.globalAlpha = a; c.fillStyle = 'rgba(6,12,8,0.62)'; c.fillRect(0, 0, W, H);
-    const pw = 800 * s, ph = 470 * s, px = W / 2 - pw / 2, py = H / 2 - ph / 2 + (1 - a) * 20 * s; this.panel(px, py, pw, ph, 20);
-    this.text('Pausa', W / 2, py + 66 * s, 44, { align: 'center', font: TITLE_FONT, weight: 700, color: '#ffe9b0', a, spacing: 2 }); this.flourish(W / 2, py + 88 * s, 170 * s, a);
-    // izquierda: estado
-    const lx = px + 62 * s; let y = py + 150 * s; const n = sv.maxHp / 2, r = 13 * s;
-    for (let k = 0; k < n; k++) { const v = clamp(sv.hp - k * 2, 0, 2) / 2; this.drop(lx + r + k * r * 2.5, y, r, 'sap', v >= 1 ? 1 : v > 0 ? 0.5 : 0); }
-    y += 62 * s; this.drop(lx + r, y, r, 'dew'); this.text(String(sv.dew), lx + r * 2 + 14 * s, y + 10 * s, 27, { weight: 700, a, outline: 0 });
-    y += 84 * s; const R = 34 * s; this.slot(lx + R, y, R); if (sv.flags.leaf) this.leafIcon(lx + R, y - 1 * s, 46 * s, 0.6); this.slot(lx + R * 3 + 18 * s, y, R); if (sv.flags.samara) this.samaraIcon(lx + R * 3 + 14 * s, y + 3 * s, 28 * s);
-    c.fillStyle = 'rgba(236,203,115,0.25)'; c.fillRect(px + pw * 0.42, py + 122 * s, 1.5 * s, ph - 210 * s);
-    // derecha: teclas
-    const rows = [['W A S D', 'Mover'], ['J', 'Hoja', 'leaf'], ['K', 'Rodar · Hablar'], ['L', 'Sombrero'], ['I', 'Sámara', 'samara'], ['Mayús', 'Fijar'], ['Q E', 'Cámara']].filter((q) => !q[2] || sv.flags[q[2]]);
-    rows.forEach((q, k) => { const x = px + pw * 0.42 + 46 * s, yy = py + 140 * s + k * 42 * s, kw = this.key(q[0], x, yy, 30 * s); c.font = `500 ${Math.round(21 * s)}px ${UI_FONT}`; c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(q[1], Math.max(x + kw + 14 * s, x + 110 * s), yy + 1 * s); });
-    this.hints([['Intro', 'Seguir'], ['M', 'Sonido']], W / 2, py + ph - 6 * s, a, 19);
+    const c = this.x, W = this.W, H = this.H, s = this.s, sv = g.save, f = sv.flags, T = g.time; c.save(); c.globalAlpha = Math.min(1, a * 1.4); c.fillStyle = 'rgba(8,12,6,0.6)'; c.fillRect(0, 0, W, H);
+    const bw = 880 * s, bh = 468 * s, e = 1 - a, bx = -bw / 2, by = H / 2 - bh / 2 + 22 * s - e * e * H * 0.5;
+    c.translate(W / 2, 0); c.rotate(Math.sin(T * 0.9) * 0.004 + e * 0.05);
+    for (const rx of [-bw / 2 + 110 * s, bw / 2 - 110 * s]) { c.strokeStyle = OUT; c.lineWidth = 8 * s; c.beginPath(); c.moveTo(rx, -30 * s); c.lineTo(rx, by + 8 * s); c.stroke(); c.strokeStyle = '#d2b074'; c.lineWidth = 4 * s; c.setLineDash([6 * s, 4 * s]); c.stroke(); c.setLineDash([]); }
+    this.panel(bx, by, bw, bh, 24, { frame: 15 });
+    const tw = 250 * s, th = 58 * s; this.plank(-tw / 2, by - th * 0.55, tw, th, 12, { nails: true, tone: 'light' }); this.fat('Pausa', 0, by - th * 0.55 + th / 2 + 1 * s, 33, { align: 'center', base: 'middle', spacing: 1.5 });
+    // izquierda: cómo va la bellota y qué lleva
+    const lx = bx + 74 * s; this.sapTwig(lx + 12 * s, by + 84 * s, sv.maxHp / 2, sv.hp, T, { r: 15 });
+    let y = by + 208 * s; this.drop(lx + 14 * s, y, 15 * s, 'dew'); this.fat(String(sv.dew), lx + 42 * s, y + 3 * s, 30, { base: 'middle' });
+    if (f.husks) { this.acornIcon(lx + 170 * s, y - 5 * s, 13 * s, true); this.fat(String(f.husks), lx + 196 * s, y + 3 * s, 30, { base: 'middle' }); }
+    y = by + 312 * s; const R = 44 * s, ink = (str, x, yy, z, o = {}) => { c.font = `${o.it ? 'italic ' : ''}${o.w || 600} ${Math.round(z * s)}px ${o.font || TITLE_FONT}`; c.textAlign = o.align || 'center'; c.textBaseline = 'middle'; c.fillStyle = o.col || SEPIA; c.globalAlpha = a * (o.a ?? 1); c.fillText(str, x, yy); c.globalAlpha = Math.min(1, a * 1.4); };
+    this.slot(lx + R, y, R, f.leaf ? 1 : 0.5); if (f.leaf) { this.leafIcon(lx + R, y - 1 * s, 58 * s, 0.6); ink('La Marcescente', lx + R, y + R + 24 * s, 18, { it: true }); }
+    this.slot(lx + R * 3 + 44 * s, y, R, f.samara ? 1 : 0.5); if (f.samara) { this.samaraIcon(lx + R * 3 + 39 * s, y + 4 * s, 36 * s); ink('Sámara', lx + R * 3 + 44 * s, y + R + 24 * s, 18, { it: true }); }
+    const dvx = bx + bw * 0.385; c.strokeStyle = 'rgba(90,56,20,0.45)'; c.lineWidth = 2 * s; c.setLineDash([3 * s, 7 * s]); c.lineCap = 'round'; c.beginPath(); c.moveTo(dvx, by + 62 * s); c.lineTo(dvx, by + bh - 62 * s); c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
+    // derecha: la ruta, dibujada a tinta
+    const Z = [['claro', 'El Claro'], ['arroyo', 'El Arroyo'], ['tocon', 'El Tocón'], ['cima', 'La Cima']], cur = Math.max(0, Z.findIndex((q) => q[0] === g.world.def.id)), reach = Math.max(cur, f.bossDead ? 3 : f.gate1 || f.samara ? 2 : 0), x0 = dvx + 70 * s, mw = bx + bw - 86 * s - x0, my = by + 118 * s, nx = (k) => x0 + mw * k / 3, ny = (k) => my + Math.sin(k * 2.1 + 0.5) * 12 * s;
+    c.lineCap = 'round'; c.lineWidth = 3.4 * s; c.setLineDash([2 * s, 9 * s]); for (let k = 0; k < 3; k++) { c.strokeStyle = k < reach ? '#b0481a' : 'rgba(90,56,20,0.4)'; c.beginPath(); c.moveTo(nx(k), ny(k)); c.bezierCurveTo(nx(k) + mw / 9, ny(k) - 22 * s, nx(k + 1) - mw / 9, ny(k + 1) + 22 * s, nx(k + 1), ny(k + 1)); c.stroke(); } c.setLineDash([]); c.lineCap = 'butt';
+    Z.forEach((q, k) => { const x = nx(k), yy = ny(k), on = k <= reach; c.beginPath(); c.arc(x, yy, (k === cur ? 11 : 9) * s, 0, 7); c.fillStyle = on ? '#b0481a' : '#f2e4bd'; c.fill(); c.lineWidth = 2.6 * s; c.strokeStyle = on ? OUT : 'rgba(90,56,20,0.6)'; c.stroke(); ink(q[1], x, yy + 30 * s, 17, { w: k === cur ? 700 : 500, a: on ? 1 : 0.5 }); if (k === cur) this.acornIcon(x, yy - 30 * s - Math.abs(Math.sin(T * 3.2)) * 6 * s, 10 * s); });
+    // y las teclas, en fichas
+    const rows = [['W A S D', 'Mover'], ['J', 'Hoja', 'leaf'], ['L', 'Sombrero'], ['I', 'Sámara', 'samara'], ['K', 'Rodar · Hablar'], ['Mayús', 'Fijar'], ['Q E', 'Cámara']].filter((q) => !q[2] || f[q[2]]), half = Math.ceil(rows.length / 2);
+    rows.forEach((q, k) => { const col = k < half ? 0 : 1, x = x0 - 26 * s + col * 222 * s, yy = by + 236 * s + (k - col * half) * 46 * s, kh = 29 * s, kw = this.keyW(q[0], kh); this.key(q[0], x + 88 * s - kw, yy, kh); ink(q[1], x + 100 * s, yy + 1 * s, 19, { align: 'left', font: UI_FONT, w: 600 }); });
+    this.hints([['Intro', 'Seguir'], ['M', 'Sonido']], 0, by + bh + 2 * s, 1, 19);
     c.restore();
   }
 }

@@ -43,7 +43,7 @@ class Cam {
       const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
       // que el terreno no tape: acorta la distancia si hay algo entre la cámara y la bellota
       let want = this.dist;
-      for (let k = 1; k <= 12; k++) { const d = this.dist * k / 12, x = this.target[0] - fx * cp * d, z = this.target[2] - fz * cp * d, y = this.target[1] + sp * d; let hit = w.hAt(x, z) > y - 0.35; if (!hit) for (const so of w.solids) if (so.r > 1.2 && !so.off && Math.hypot(so.x - x, so.z - z) < so.r + 0.3 && y < 14) { hit = true; break; } if (hit) { want = Math.max(1.6, this.dist * (k - 1) / 12); break; } }
+      for (let k = 1; k <= 12; k++) { const d = this.dist * k / 12, x = this.target[0] - fx * cp * d, z = this.target[2] - fz * cp * d, y = this.target[1] + sp * d; let hit = w.hAt(x, z) > y - 0.35; if (!hit) for (const so of w.solids) if (so.r > 1.2 && !so.off && Math.hypot(so.x - x, so.z - z) < (so.camR || so.r) + 0.3 && y < 14) { hit = true; break; } if (hit) { want = Math.max(1.6, this.dist * (k - 1) / 12); break; } }
       this.d = want < this.d ? damp(this.d, want, 18, dt) : damp(this.d, want, 3, dt);
       this.eye = [this.target[0] - fx * cp * this.d, this.target[1] + sp * this.d + (this.d < 3 ? (3 - this.d) * 0.5 : 0), this.target[2] - fz * cp * this.d];
     }
@@ -139,9 +139,14 @@ export class Game {
       // plano de llegada: empieza alto y abierto, enseñando el sitio, y baja hasta la espalda de la bellota
       const c = g.cam, zc = g.world.def.cam, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), cp = Math.cos(zc.pitch), sp = Math.sin(zc.pitch), ty = p.y + 0.95;
       const e1 = [p.x - sy * cp * zc.dist, ty + sp * zc.dist, p.z - cy * cp * zc.dist], t1 = [p.x, ty, p.z], e0 = [p.x - sy * zc.dist * 1.1, p.y + zc.dist * 1.75, p.z - cy * zc.dist * 1.1], t0 = [p.x + sy * 10, p.y + 1.2, p.z + cy * 10];
-      c.cine = { e: e0.slice(), t: t0.slice() }; g.ui.barsT = 0.6;
-      g.run((function* () { yield 0.1; yield* tween(g, 0.5, (k) => { g.r.fade = 1 - k; }); })());
-      yield 0.5; yield* tween(g, 1.7, (k) => { for (let i = 0; i < 3; i++) { c.cine.e[i] = lerp(e0[i], e1[i], k); c.cine.t[i] = lerp(t0[i], t1[i], k); } if (k > 0.6) g.ui.barsT = 0; });
+      // sólo si el camino de la grúa está despejado: nunca se atraviesa un tronco para lucirse
+      let clear = true; for (let k = 0; k <= 10 && clear; k++) { const u = k / 10, x = lerp(e0[0], e1[0], u), y = lerp(e0[1], e1[1], u), z = lerp(e0[2], e1[2], u); if (g.world.hAt(x, z) > y - 0.5 || g.world.solids.some((q) => !q.ent && Math.hypot(q.x - x, q.z - z) < q.r + 0.9)) clear = false; }
+      if (!clear) { yield 0.1; yield* tween(g, 0.4, (k) => { g.r.fade = 1 - k; }); }
+      else {
+        c.cine = { e: e0.slice(), t: t0.slice() }; g.ui.barsT = 0.6;
+        g.run((function* () { yield 0.1; yield* tween(g, 0.5, (k) => { g.r.fade = 1 - k; }); })());
+        yield 0.5; yield* tween(g, 1.7, (k) => { for (let i = 0; i < 3; i++) { c.cine.e[i] = lerp(e0[i], e1[i], k); c.cine.t[i] = lerp(t0[i], t1[i], k); } if (k > 0.6) g.ui.barsT = 0; });
+      }
       c.snap(p, zc); c.lx = c.lz = 0; c.cine = null; p.frozen = false;
     })(this));
   }

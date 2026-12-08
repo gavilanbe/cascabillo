@@ -8,7 +8,37 @@ import { ZONES } from './zones.js';
 const PI = Math.PI;
 export function* wait(t) { yield t; }
 export function* tween(g, dur, fn) { let t = 0; while (t < dur) { t += g.rawDt; fn(smooth(0, 1, clamp(t / dur, 0, 1)), clamp(t / dur, 0, 1)); yield; } fn(1, 1); }
-export function* say(g, who, name, text, opts) { g.ui.say(who, name, text, opts); const d = g.ui.dialog; yield () => d.closed; return d.result; }
+// Cada frase puede traer su plano (shot), el gesto de quien habla (emote) y la reacción de la bellota (react).
+export function* say(g, who, name, text, opts = {}) {
+  const p = g.player, C = g.conv;
+  if (C && who === C.n) { shot(g, opts.shot || 'npc', opts.look); who.emote = opts.emote || null; who.emoteT = 0; if (opts.react !== undefined) { p.pose = opts.react; p.poseAt = g.time; } }
+  g.ui.say(who, name, text, opts); const d = g.ui.dialog; yield () => d.closed; return d.result;
+}
+// Planos de conversación: conjunto de perfil, por encima del hombro, primer plano, contraplano y plano de lo que se nombra.
+function shot(g, kind, look) {
+  const C = g.conv, p = g.player, n = C.n, ax = C.ax, az = C.az, px = az * C.side, pz = -ax * C.side, hf = n.headF || 0, hx = n.x + Math.sin(n.yaw) * hf, hz = n.z + Math.cos(n.yaw) * hf, hy = n.y + (n.hy || 1) - 0.3, mx = (p.x + hx) / 2, mz = (p.z + hz) / 2;
+  if (kind === C.last && !look) return; C.last = kind; let e, t;   // el encuadre deja a los dos por encima de la caja de texto
+  if (kind === 'look' && look) { e = look.e; t = look.t; }
+  else if (kind === 'two') { e = [mx + px * 4.0 - ax * 0.5, p.y + 1.15, mz + pz * 4.0 - az * 0.5]; t = [mx, p.y + 0.38, mz]; }
+  else if (kind === 'close') { e = [hx - ax * 1.35 + px * 1.75, hy + 0.2, hz - az * 1.35 + pz * 1.75]; t = [hx, hy - 0.42, hz]; }
+  else if (kind === 'hero') { e = [hx + ax * 0.2 + px * 1.9, p.y + 1.1, hz + az * 0.2 + pz * 1.9]; t = [p.x, p.y + 0.22, p.z]; }
+  else { e = [p.x - ax * 2.3 + px * 1.25, p.y + 1.55, p.z - az * 2.3 + pz * 1.25]; t = [hx, hy - 0.5, hz]; }
+  g.cam.cine = { e, t };
+}
+function* convStart(g, n) {
+  const p = g.player, cam = g.cam, dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz) || 1, ax = dx / d, az = dz / d, mx = (p.x + n.x) / 2, mz = (p.z + n.z) / 2;
+  p.frozen = true; p.lock = null; g.ui.barsT = 0.55; g.ui.hudT = 0;
+  const side = ((cam.eye[0] - mx) * az + (cam.eye[2] - mz) * -ax) >= 0 ? 1 : -1; g.conv = { n, ax, az, side, back: { e: cam.eye.slice(), t: cam.target.slice() }, last: 'two' };
+  const y0 = p.yaw, y1 = Math.atan2(dx, dz); let dd = (y1 - y0) % TAU; if (dd > PI) dd -= TAU; if (dd < -PI) dd += TAU;
+  const hx = n.x - ax * (n.headF || 0), hz = n.z - az * (n.headF || 0), cx = (p.x + hx) / 2, cz = (p.z + hz) / 2, px = az * side, pz = -ax * side;
+  const need = (n.headF || 0) + 1.75, bx = p.x, bz = p.z, back = Math.max(0, need - d); if (back > 0.05) g.sfx('hop');
+  g.run(tween(g, 0.3, (k, l) => { p.yaw = y0 + dd * k; if (back > 0.05) { p.x = bx - ax * back * k; p.z = bz - az * back * k; p.y = g.world.hAt(p.x, p.z) + Math.sin(l * PI) * 0.22; } }));
+  yield* cineTo(g, [cx + px * 4.0 - ax * 0.5, p.y + 1.15, cz + pz * 4.0 - az * 0.5], [cx, p.y + 0.38, cz], 0.55);
+}
+function* convEnd(g) {
+  const C = g.conv, p = g.player; if (!C) return; C.n.emote = null; p.pose = null; g.conv = null;
+  yield* cineTo(g, C.back.e, C.back.t, 0.45); g.cam.cine = null; g.ui.barsT = 0; g.ui.hudT = 1; p.frozen = false;
+}
 function* fade(g, to, dur, col = [0, 0, 0]) { const from = g.r.fade; g.r.fadeC = col; yield* tween(g, dur, (k) => { g.r.fade = lerp(from, to, k); }); }
 const oback = (t) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
 const ITEM = {
@@ -21,7 +51,7 @@ function* cineTo(g, e, t, dur) { const c = g.cam.cine || { e: g.cam.eye.slice(),
 export class Story {
   // ------------------------------------------------------------ arranque
   *intro(g) {
-    const p = g.player, ui = g.ui; g.loadZone('claro', 'start'); p.frozen = true; p.pose = 'lie'; p.yaw = PI * 0.8; ui.hudT = 0; ui.black = 1; ui.barsT = 1; ui.bars = 1; g.audio.play(null);
+    const p = g.player, ui = g.ui; g.loadZone('claro', 'start'); p.place(24, 35, PI * 0.8, g); p.frozen = true; p.pose = 'lie'; ui.hudT = 0; ui.black = 1; ui.barsT = 1; ui.bars = 1; g.audio.play(null);
     cine(g, [24, 26, 30], [24, 30, 40]);
     yield 0.6;
     for (const t of ['Cada otoño, la Encina suelta sus bellotas.', 'Y cada otoño el arrendajo las entierra lejos, una a una.\nAsí es como camina un bosque.', 'Este otoño no ha venido.']) { ui.card = t; yield 3.4; ui.card = null; yield 0.9; }
@@ -33,44 +63,52 @@ export class Story {
     yield 0.4; p.pose = 'wake'; p.poseT = 0; g.sfx('hop');
     yield* tween(g, 0.9, (k) => { p.poseT = k; });
     p.pose = null; p.yaw = PI; g.sfx('land'); p.squash = 1;
-    yield 0.6;
+    yield 0.45; p.pose = 'surprise'; p.poseAt = g.time; yield 0.7; p.pose = null;
+    // sale de entre las raíces a saltitos mientras la cámara lo rodea hasta quedarse a su espalda
+    { const c = g.cam, zc = g.world.def.cam, z0 = p.z, z1 = 30.5, y0 = p.y, a0 = Math.atan2(c.cine.e[0] - p.x, c.cine.e[2] - p.z), r0 = Math.hypot(c.cine.e[0] - p.x, c.cine.e[2] - p.z), h0 = c.cine.e[1] - p.y, r1 = zc.dist * Math.cos(zc.pitch), h1 = 0.95 + zc.dist * Math.sin(zc.pitch); let hop = -1;
+      yield* tween(g, 2.1, (k, l) => { const n = Math.floor(l * 4); if (n !== hop && n < 4) { hop = n; g.sfx('hop'); if (n) p.squash = 0.6; } p.z = lerp(z0, z1, l); p.y = g.world.hAt(p.x, p.z) + Math.abs(Math.sin(l * PI * 4)) * 0.42; const a = lerp(a0, 0, k), r = lerp(r0, r1, k), h = lerp(h0, h1, k); c.cine.e = [p.x + Math.sin(a) * r, p.y * 0 + y0 + h, p.z + Math.cos(a) * r]; c.cine.t = [p.x, y0 + lerp(0.6, 0.95, k), p.z]; });
+      p.y = g.world.hAt(p.x, p.z); g.sfx('land'); p.squash = 1; c.yaw = PI; c.snap(p, zc); }
+    yield 0.25;
     g.cam.yaw = PI; g.cam.cine = null; ui.barsT = 0; ui.hudT = 1; p.frozen = false; g.save.flags.intro = 1; ui.showZone(g.world.def.name); g.saveGame();
     yield 1.2; ui.toast = { t: 0, w: 520, items: [['W A S D', 'Mover'], ['K', 'Rodar'], ['Q E', 'Cámara']] };
   }
   // ------------------------------------------------------------ vecinos
   talk(g, npc) { g.run(npc.type === 'snail' ? this.snail(g, npc) : this.shroom(g, npc)); }
   *snail(g, n) {
-    const f = g.save.flags, p = g.player, N = 'Doña Calma', o = { voice: 'talkLow' }; p.frozen = true;
+    const f = g.save.flags, N = 'Doña Calma', o = { voice: 'talkLow', cps: 30, accent: '#4c7a12' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
+    yield* convStart(g, n);
     if (!f.metSnail) {
       f.metSnail = 1;
-      yield* say(g, n, N, 'Vaya. Una que se mueve.', o);
-      yield* say(g, n, N, 'Eres la última, ¿lo sabías? Las demás suenan a hueco.', o);
-      yield* say(g, n, N, 'Gorgojos. Les hacen un agujerito, redondo y fino, y se las beben por dentro.', o);
-      yield* say(g, n, N, 'Y el arrendajo no entierra sonajeros. Por eso ya no baja.', o);
-      yield* say(g, n, N, 'Si quieres que te planten, alguien tendrá que subir al Tocón Hueco a discutirlo con la madre de todos ellos.', o);
-      yield* say(g, n, N, 'Con algo afilado, a poder ser. En la raíz alta del oeste queda una hoja que no ha querido caerse en todo el invierno.', o);
-      yield* say(g, n, N, 'Cabezota. Os vais a entender.', o);
-    } else if (!f.leaf) yield* say(g, n, N, 'La raíz alta, al oeste. Hay una rampa. Yo tardaría una semana; tú, un momento.', o);
-    else if (!f.snailLeaf) { f.snailLeaf = 1; yield* say(g, n, N, 'La Marcescente. Así llaman a la hoja que se seca y no se suelta.', o); yield* say(g, n, N, 'Las zarzas del norte ya no deberían darte guerra. Y si un gorgojo embiste, métete bajo el sombrero.', o); }
-    else if (!f.bossDead) yield* say(g, n, N, 'Norte. Arroyo. Tocón. No tiene pérdida, y eso que yo me pierdo despacio.', o);
-    p.frozen = false;
+      yield* L('Vaya.| Una que se *mueve*.', { shot: 'two', emote: 'lean', react: 'surprise' });
+      yield* L('Eres la última, ¿lo sabías?| Las demás suenan a ~hueco~.', { shot: 'close', emote: 'sad', react: 'sad' });
+      yield* L('*Gorgojos.*| Les hacen un agujerito, redondo y fino, y se las beben por dentro.', { shot: 'npc', emote: 'lean', react: 'surprise' });
+      yield* L('Y el arrendajo no entierra *sonajeros*.| Por eso ya no baja.', { shot: 'hero', emote: 'up', react: 'look' });
+      yield* L('Si quieres que te planten, alguien tendrá que subir al *Tocón Hueco* a discutirlo con la madre de todos ellos.', { shot: 'two', emote: 'nod', react: 'think' });
+      const lp = g.ents.find((e) => e.prompt === 'Coger');
+      yield* L('Con algo afilado, a poder ser.| En la raíz alta del *oeste* queda una hoja que no ha querido caerse en todo el invierno.', lp ? { shot: 'look', look: { e: [lp.x + 4.2, lp.y + 1.1, lp.z + 4.6], t: [lp.x, lp.y + 1.7, lp.z] }, emote: 'point', react: 'nod' } : { shot: 'npc', emote: 'point', react: 'nod' });
+      yield* L('Cabezota.| Os vais a ~entender~.', { shot: 'close', emote: 'laugh', react: 'brave' });
+    } else if (!f.leaf) yield* L('La raíz alta, al *oeste*.| Hay una rampa. Yo tardaría una semana; tú, un momento.', { shot: 'npc', emote: 'point', react: 'nod' });
+    else if (!f.snailLeaf) { f.snailLeaf = 1; yield* L('*La Marcescente.*| Así llaman a la hoja que se seca y no se suelta.', { shot: 'close', emote: 'lean', react: 'brave' }); yield* L('Las zarzas del norte ya no deberían darte guerra.| Y si un gorgojo embiste, métete *bajo el sombrero*.', { shot: 'two', emote: 'nod', react: 'nod' }); }
+    else if (!f.bossDead) yield* L('Norte.| Arroyo.| Tocón.| No tiene pérdida, y eso que yo me pierdo ~despacio~.', { shot: 'npc', emote: 'laugh', react: 'nod' });
+    yield* convEnd(g);
   }
   *shroom(g, n) {
-    const f = g.save.flags, p = g.player, N = 'Níscalo', s = g.save, o = { voice: 'talkHigh' }; p.frozen = true;
-    if (f.shopHeart) yield* say(g, n, N, 'No me queda nada que vender. Pero charlar, charlo de maravilla.', o);
+    const f = g.save.flags, N = 'Níscalo', s = g.save, o = { voice: 'talkHigh', cps: 58, accent: '#c2500e' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
+    yield* convStart(g, n);
+    if (f.shopHeart) yield* L('No me queda nada que vender.| Pero charlar, charlo ~de maravilla~.', { shot: 'npc', emote: 'laugh', react: 'nod' });
     else {
-      if (!f.metShroom) { f.metShroom = 1; yield* say(g, n, N, '¡Rocío! ¡Compro rocío fresco, del de esta mañana!', o); }
-      const r = yield* say(g, n, N, 'Por 30 gotas te doy una Gota de Savia. Te hace más… tú.', { voice: 'talkHigh', choice: ['Trato', 'Luego'] });
+      if (!f.metShroom) { f.metShroom = 1; yield* L('^¡Rocío!^| ¡Compro rocío fresco, del de *esta mañana*!', { shot: 'two', emote: 'hop', react: 'surprise' }); }
+      const r = yield* L('Por *30 gotas* te doy una Gota de Savia.| Te hace más… ~tú~.', { shot: 'close', emote: 'lean', react: 'think', choice: ['Trato', 'Luego'] });
       if (r === 0) {
-        if (s.dew >= 30) { s.dew -= 30; f.shopHeart = 1; yield* this.give(g, 'heart', 'Gota de Savia', null); yield* say(g, n, N, 'Un placer. El rocío no se fía, pero se disfruta.', o); }
-        else yield* say(g, n, N, `Te faltan ${30 - s.dew}. Siega la hierba alta: siempre guarda alguna.`, o);
-      }
+        if (s.dew >= 30) { s.dew -= 30; f.shopHeart = 1; n.emote = 'hop'; n.emoteT = 0; yield* this.give(g, 'heart', 'Gota de Savia', null); g.conv.last = null; yield* L('Un placer.| El rocío no se fía, pero ~se disfruta~.', { shot: 'two', emote: 'laugh', react: 'brave' }); }
+        else yield* L(`Te faltan *${30 - s.dew}*.| Siega la hierba alta: siempre guarda alguna.`, { shot: 'npc', emote: 'no', react: 'sad' });
+      } else yield* L('Aquí estaré.| ¡No me muevo mucho!', { shot: 'npc', emote: 'laugh', react: 'nod' });
     }
-    p.frozen = false; g.saveGame();
+    yield* convEnd(g); g.saveGame();
   }
   husk(g) {
     g.sfx('hollow'); const f = g.save.flags; f.husks = (f.husks || 0) + 1;
-    const t = ['Suena a hueco.', 'Tiene un agujerito redondo, perfecto.', 'Suena a hueco. Todavía huele a encina.'][f.husks % 3];
+    const t = ['Suena a ~hueco~.', 'Tiene un agujerito redondo,| *perfecto*.', 'Suena a ~hueco~.| Todavía huele a encina.'][f.husks % 3];
     g.run((function* () { g.player.frozen = true; yield* say(g, null, '', t); g.player.frozen = false; })());
   }
   // ------------------------------------------------------------ objetos
@@ -121,7 +159,7 @@ export class Story {
       lp.dead = true; g.save.flags.leaf = 1;
       yield* st.give(g, 'leaf', 'La Marcescente', 'La hoja que no cae');
       p.state = 'attack'; p.combo = 2; p.t = 0; g.sfx('spin'); yield 0.56; p.state = 'idle'; p.t = 0;   // la estrena con una floritura
-      yield* say(g, null, '', 'Se secó en la rama y no quiso soltarse. Corta como si tuviera algo que demostrar.');
+      yield* say(g, null, '', 'Se secó en la rama y no quiso soltarse.| Corta como si tuviera *algo que demostrar*.');
       yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; ui.barsT = 0;
       p.frozen = false; g.ui.toast = { t: 0, items: [['J', 'Tajo'], ['L', 'Sombrero'], ['Mayús', 'Fijar']] }; g.saveGame();
       yield 1.5; const w = g.world; for (const [x, z] of [[21, 13], [27, 13]]) { g.spawn(new Weevil({ x, z, y: w.hAt(x, z) }, g)); g.fx.burst('soft', x, w.hAt(x, z) + 0.3, z, 8, { speed: 2, up: 2, col: [0.6, 0.5, 0.35], size: 0.3, life: 0.5, grav: 2 }); } g.sfx('alert');
@@ -143,7 +181,7 @@ export class Story {
       yield 0.35;
       if (ITEM[ch.content]) {
         ch.item = ITEM[ch.content]; yield* tween(g, 0.75, (k) => { ch.itemY = lerp(0.5, 2.0, k); ch.itemS = lerp(0.2, 1, k); }); yield 0.2; ch.item = null;
-        if (ch.content === 'samara') { yield* st.give(g, 'samara', 'Sámara', 'Vuela y vuelve'); yield* say(g, null, '', 'La semilla con ala del arce. Fija lo que quieras alcanzar y lánzala: gira, golpea y regresa.'); g.ui.toast = { t: 0, items: [['Mayús', 'Fijar'], ['I', 'Lanzar']] }; }
+        if (ch.content === 'samara') { yield* st.give(g, 'samara', 'Sámara', 'Vuela y vuelve'); yield* say(g, null, '', 'La semilla con ala del arce.| Fija lo que quieras alcanzar y lánzala: *gira, golpea y regresa*.'); g.ui.toast = { t: 0, items: [['Mayús', 'Fijar'], ['I', 'Lanzar']] }; }
         else yield* st.give(g, 'heart', 'Gota de Savia', null);
       } else { g.audio.jingle(JINGLES.small); for (let k = 0; k < 4; k++) { g.spawn(new Pickup(ch.x, ch.y + 0.8, ch.z, 'dew5')); g.sfx('dew'); yield 0.1; } p.pose = null; yield 0.6; }
       ch.glowT = 0.2; p.pose = null; yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; ui.barsT = 0;
@@ -168,7 +206,7 @@ export class Story {
   }
   update(g, dt) {
     const f = g.save.flags, p = g.player, id = g.world.def.id; if (p.busy || g.epilogue) return;
-    if (id === 'claro' && !f.leaf && !f.brambleHint && p.z < 9.2) { f.brambleHint = 1; g.run((function* () { p.frozen = true; yield* say(g, null, '', 'Zarzas. A manos desnudas, ni lo intentes.'); p.frozen = false; })()); }
+    if (id === 'claro' && !f.leaf && !f.brambleHint && p.z < 9.2) { f.brambleHint = 1; g.run((function* () { p.frozen = true; yield* say(g, null, '', 'Zarzas.| A manos desnudas, *ni lo intentes*.'); p.frozen = false; })()); }
     if (id === 'arroyo' && !f.jayShadow && p.z < 33) {
       f.jayShadow = 1; const j = new Jay(70, 30, p.z - 2); j.yaw = -PI / 2; j.sc = 3.4; g.spawn(j); g.sfx('jay'); g.sfx('wind');
       g.run((function* () { yield* tween(g, 3.4, (k, l) => { j.x = lerp(70, -20, l); j.y = 30 + Math.sin(l * PI) * -6; }); j.dead = true; })());

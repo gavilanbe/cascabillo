@@ -211,11 +211,17 @@ export class HeroRig {
       fA = [fA[0] + 0.05 * gT, fA[1], fA[2]]; fB = [fB[0] - 0.05 * gT, fB[1], fB[2]];
       if (p.capHit) { capS += p.capHit * 0.25; p.capHit = Math.max(0, p.capHit - 0.08); }
     }
+    const pt = g.time - (p.poseAt || 0);
     if (p.pose === 'lie') { side = 1.5; eye = 0.08; hA = [0.44, 0.34, 0.1]; hB = [-0.44, 0.3, 0.1]; feetBody = true; fA = [0.12, 0.03, 0.06]; fB = [-0.12, 0.03, -0.02]; lean = 0; sy = 1 + Math.sin(T * 1.6) * 0.03; lookX = 0; }
     else if (p.pose === 'wake') { const k = p.poseT || 0, up = Math.sin(PI * smooth(0.55, 1, k)); side = lerp(1.5, 0, smooth(0, 0.7, k)); eye = k > 0.6 ? 1 : 0.08; sy += 0.1 * up; hA = [0.4, 0.3 + 0.5 * up, 0.03]; hB = [-0.4, 0.3 + 0.5 * up, 0.03]; mouth = 0.6 * up; lean = 0; lookX = 0; }
     else if (p.pose === 'get') { if (p.holdItem) { hA = [0.5, 1.14, 0.08]; hB = [-0.5, 1.14, 0.08]; bd = [0.5, -0.3, -0.8]; } else { hA = [0.46, 1.12, 0.12]; hB = [-0.37, 0.36, 0.14]; bd = [0.06, 1, 0.02]; bn = [0, 0, 1]; twist = -0.25; } lean = -0.1; eye = 1.15; browY = 0.035; mouth = 0.85; yb = 0.03 + Math.abs(Math.sin(T * 5)) * 0.02; fpA = fpB = 0.5; lookX = 0; lookY = 0.6; }
     else if (p.pose === 'prep') { sy -= 0.16; hA = [0.2, 0.3, 0.3]; hB = [-0.2, 0.3, 0.3]; lean = 0.15; eye = 1.1; browY = 0.03; mouth = 0.3; lookX = 0; lookY = -0.5; bd = [0.3, 0.5, 0.6]; }
     else if (p.pose === 'look') { lean = -0.28; lookY = 1; lookX = 0; mouth = 0.35; browY = 0.025; hA = [0.44, 0.34, -0.05]; hB = [-0.44, 0.34, -0.05]; }
+    else if (p.pose === 'surprise') { const k = Math.exp(-pt * 5); sy += 0.16 * k * Math.cos(pt * 16); yb = 0.1 * Math.max(0, Math.sin(Math.min(pt, 0.3) / 0.3 * PI)); lean = -0.16; eye = 1.25; browY = 0.045; mouth = 0.8; hA = [0.52, 0.62 + 0.1 * k, 0.05]; hB = [-0.52, 0.62 + 0.1 * k, 0.05]; lookX = 0; lookY = 0.3; }
+    else if (p.pose === 'sad') { const k = smooth(0, 0.5, pt); lean = 0.2 * k; sy -= 0.07 * k; eye = 0.72; brow = 0.55 * k; browY = -0.01; mouth = 0.12; hA = [0.4, 0.3, 0.12]; hB = [-0.4, 0.3, 0.12]; lookX = 0; lookY = -0.8 * k; capRx += 0.12 * k; }
+    else if (p.pose === 'think') { const k = smooth(0, 0.4, pt); twist = 0.22 * k; lean = -0.05; eye = 0.85; brow = -0.15; browY = 0.02; mouth = 0.1; hA = [0.2, 0.52 + Math.sin(T * 2.2) * 0.015, 0.34]; hB = [-0.42, 0.34, 0.08]; lookX = 0.7 * k; lookY = 0.7 * k; }
+    else if (p.pose === 'nod') { const a = Math.max(0, Math.sin(pt * 11)) * Math.exp(-pt * 1.6); lean = 0.3 * a; sy -= 0.06 * a; eye = 1.05; browY = 0.02; mouth = 0.25; lookX = 0; lookY = 0.2; }
+    else if (p.pose === 'brave') { const k = oq(clamp(pt / 0.25, 0, 1)); sy += 0.07 * k - 0.1 * Math.exp(-pt * 7); lean = -0.1 * k; eye = 1.05; brow = -0.5 * k; mouth = 0.3; hA = [0.34, 0.6, 0.3]; hB = [-0.5, 0.42, -0.05]; lookX = 0; lookY = 0.3; yb = 0.03 * Math.abs(Math.sin(T * 6)) * Math.exp(-pt * 1.5); }
     else if (p.pose === 'held') { const a = T * 9; hA = [0.3, 0.98, 0]; hB = [-0.3, 0.98, 0]; feetBody = true; fA = [0.12, 0.05 + 0.05 * Math.sin(a), 0.1 * Math.sin(a)]; fB = [-0.12, 0.05 - 0.05 * Math.sin(a), -0.1 * Math.sin(a)]; eye = 1.2; mouth = 0.9; browY = 0.035; lookX = 0; lean = 0; }
     if (p.blink < 0) eye = Math.min(eye, 0.08);
     if (g.near && !p.frozen) lookX = clamp(angDiff(p.yaw, Math.atan2(g.near.x - p.x, g.near.z - p.z)), -1, 1);
@@ -425,18 +431,29 @@ export function drawSnail(g, e) {
   const p = g.player, d = Math.hypot(p.x - e.x, p.z - e.z), near = d < 4.5 && !p.hidden, tk = e.talkT;
   if (near && !A.near) A.shy.v -= 5; A.near = near;   // se encoge un instante y luego asoma más
   const yr = dt > 0 ? angDiff(A.pyaw, e.yaw) / dt : 0; A.pyaw = e.yaw;
-  const lagA = A.sA.step(-yr * 0.5, dt), lagB = A.sB.step(-yr * 0.5, dt), ext = clamp(0.92 + (near ? 0.2 : 0) + A.shy.step(0, dt), 0.25, 1.4);
+  const lagA = A.sA.step(-yr * 0.5, dt), lagB = A.sB.step(-yr * 0.5, dt), ext0 = 0.92 + (near ? 0.2 : 0) + A.shy.step(0, dt);
   A.blink -= dt; if (A.blink < -0.22) A.blink = 2.5 + Math.random() * 3;
+  // gestos de conversación: cada frase la dice con el cuello, los cuernos y los párpados
+  const em = e.emote, et = e.emoteT || 0, E = A.em || (A.em = { rx: new Spring(50, 9), ry: new Spring(40, 9), ex: new Spring(60, 10), fw: new Spring(50, 9) });
+  let gRx = 0, gRy = 0, gEx = 0, gFw = 0, gLid = null, gSpread = 0, gShell = 0;
+  if (em === 'lean') { gRx = 0.22; gFw = 0.14; gEx = 0.22; gLid = 0.1; }
+  else if (em === 'sad') { gRx = 0.3; gEx = -0.35; gLid = 0.85; gSpread = 0.3; }
+  else if (em === 'up') { gRx = -0.5; gEx = 0.3; gLid = 0.2; }
+  else if (em === 'nod') { gRx = 0.32 * Math.max(0, Math.sin(et * 5.5)) * Math.exp(-et * 0.9); gLid = 0.4; }
+  else if (em === 'point') { gRy = -0.75 * smooth(0, 0.5, et) * (0.75 + 0.25 * Math.sin(et * 5)); gEx = 0.3; gLid = 0.2; }
+  else if (em === 'laugh') { gRx = -0.12 + Math.sin(et * 15) * 0.07; gLid = 1.2; gShell = Math.sin(et * 15) * 0.03; gEx = 0.1; }
+  gRx = E.rx.step(gRx, dt); gRy = E.ry.step(gRy, dt); gEx = E.ex.step(gEx, dt); gFw = E.fw.step(gFw, dt);
+  const ext = clamp(ext0 + gEx, 0.25, 1.5);
   const br = Math.sin(T * 1.4), b = M4.trs(e.x, e.y, e.z, e.yaw);
   r.draw(S.body, m.slug, M4.mul(b, M4.trs(0, 0, 0, 0, 0, 0, 1 + br * 0.012, 1, 1 - br * 0.012)));
-  r.draw(S.shell, m.shell, M4.mul(b, M4.trs(0, br * 0.014, 0, 0, br * 0.02 + tk * Math.sin(T * 9) * 0.015, 0)));
-  const Hm = M4.mul(b, M4.trs(0, 0.2, 0.55, Math.sin(T * 0.5) * 0.12 * (1 - tk), 0.1 + br * 0.03 + tk * Math.sin(T * 9) * 0.07 - (near ? 0.12 : 0), Math.sin(T * 0.8) * 0.04));
+  r.draw(S.shell, m.shell, M4.mul(b, M4.trs(0, br * 0.014 + Math.abs(gShell), 0, 0, br * 0.02 + tk * Math.sin(T * 9) * 0.015 + gShell, 0)));
+  const Hm = M4.mul(b, M4.trs(0, 0.2, 0.55 + gFw, Math.sin(T * 0.5) * 0.12 * (em ? 0 : 1 - tk) + gRy, 0.1 + br * 0.03 + tk * Math.sin(T * 9) * 0.05 - (near ? 0.12 : 0) + gRx, Math.sin(T * 0.8) * 0.04));
   r.draw(S.head, m.slug, Hm); r.draw(S.hface, m.plain, Hm);
   const mo = tk * (0.5 + 0.5 * Math.sin(T * 13)); if (mo > 0.15) r.draw(S.mouthO, m.plain, M4.mul(Hm, M4.trs(0, 0.29, 0.475, 0, 0, 0, 1, mo, 1)));
-  const lidA = A.blink < 0 ? 1.45 : near ? 0.25 : 0.62;
+  const lidA = A.blink < 0 ? 1.45 : gLid !== null ? gLid : near ? 0.25 : 0.62;
   for (const sd of [-1, 1]) {
     const lag = sd > 0 ? lagA : lagB, sw = Math.sin(T * 1.7 + sd * 1.3) * 0.12;
-    const Sm = M4.mul(Hm, M4.trs(sd * 0.11, 0.53, 0.25, 0, 0.12 + sw * 0.6 + tk * Math.sin(T * 9 + sd) * 0.12, -sd * 0.32 + sw + lag, 1, ext, 1));
+    const Sm = M4.mul(Hm, M4.trs(sd * 0.11, 0.53, 0.25, 0, 0.12 + sw * 0.6 + tk * Math.sin(T * 9 + sd) * 0.12, -sd * (0.32 + gSpread) + sw + lag, 1, ext, 1));
     r.draw(S.stalk, m.slug, Sm);
     const Em = M4.mul(Sm, M4.trs(0, 0, 0, 0, 0, 0, 1, 1 / ext, 1)), Eo = M4.mul(Em, M4.trs(0, 0.36 * ext - 0.36, 0));
     r.draw(S.eye, m.plain, Eo); r.draw(S.lid, m.slug, M4.mul(Eo, M4.trs(0, 0.4, 0, 0, lidA, 0)));
@@ -467,17 +484,26 @@ export function drawShroom(g, e) {
     else if (u < 0.5) { const k = (u - 0.14) / 0.36; y = 0.2 * Math.sin(PI * k); sy = 1 + 0.16 * Math.cos(PI * k) * (k < 0.5 ? 1 : 0.5); }
     else if (u < 0.75) { const k = (u - 0.5) / 0.25; sy = 1 - 0.2 * Math.exp(-k * 4) * Math.cos(k * 9); }
   }
+  const em = e.emote, et = e.emoteT || 0; let gLean = 0, gYaw = 0, gArm = null, gEye = 1;
+  if (em) { // en conversación deja de anunciarse y actúa la frase
+    y = 0; sy = 1 + Math.sin(T * 2.4) * 0.02;
+    if (em === 'hop') { const u = (et / 0.46) % 1, n = Math.floor(et / 0.46); if (n < 3) { y = 0.26 * Math.sin(PI * u); sy = 1 + 0.14 * Math.cos(PI * u); } gArm = [1.3 + Math.sin(et * 16) * 0.2, 1.3 - Math.sin(et * 16) * 0.2]; gEye = 1.15; }
+    else if (em === 'lean') { gLean = 0.24 * smooth(0, 0.3, et); gArm = [0.5 + Math.sin(et * 3) * 0.1, -0.3]; sy -= 0.04; }
+    else if (em === 'laugh') { sy += Math.sin(et * 17) * 0.05; gLean = -0.1; gArm = [0.2 + Math.sin(et * 17) * 0.15, 0.2 - Math.sin(et * 17) * 0.15]; gEye = 0.12; }
+    else if (em === 'no') { gYaw = Math.sin(et * 9) * 0.4 * Math.exp(-et * 0.8); gArm = [-0.1, -0.1]; gLean = 0.08; gEye = 0.75; }
+  }
+  A.ln = damp(A.ln || 0, gLean, 9, dt);
   const vy = dt > 0 ? (y - A.py) / dt : 0; A.py = y; if (vy < -0.5 && y < 0.02) A.capR.v += (Math.random() - 0.5) * 2;
   const cb = clamp(A.capB.step(-vy * 0.035, dt), -0.12, 0.2), cr = A.capR.step(0, dt), sxz = 1 / Math.sqrt(sy);
   A.blink -= dt; if (A.blink < -0.12) A.blink = 1.5 + Math.random() * 3;
-  const b = M4.mul(M4.trs(e.x, e.y + y, e.z, e.yaw, 0, Math.sin(T * 1.8) * 0.03), M4.trs(0, 0, 0, 0, 0, 0, sxz, sy, sxz));
+  const b = M4.mul(M4.trs(e.x, e.y + y, e.z, e.yaw + gYaw, A.ln, Math.sin(T * 1.8) * 0.03), M4.trs(0, 0, 0, 0, 0, 0, sxz, sy, sxz));
   r.draw(S.stem, m.shroomStem, b); r.draw(S.face, m.plain, b);
   r.draw(S.cap, m.shroomCap, M4.mul(b, M4.trs(0, 1.04 + cb, 0, 0, -0.08 + cb * 1.2, cr * 0.25 + Math.sin(T * 1.3) * 0.03)));
-  for (const sd of [-1, 1]) r.draw(S.eye, m.plain, M4.mul(b, M4.trs(sd * 0.125, 0.78, 0.292, sd * 0.4, -0.08, 0, 1, A.blink < 0 ? 0.1 : (y > 0.05 ? 1.12 : 1), 1)));
-  const mo = tk > 0.3 ? 0.35 + 0.65 * Math.abs(Math.sin(T * 12)) : call ? 0.75 + 0.25 * (y > 0.05 ? 1 : 0) : 0.4;
+  for (const sd of [-1, 1]) r.draw(S.eye, m.plain, M4.mul(b, M4.trs(sd * 0.125, 0.78, 0.292, sd * 0.4, -0.08, 0, 1, A.blink < 0 ? 0.1 : gEye !== 1 ? gEye : (y > 0.05 ? 1.12 : 1), 1)));
+  const mo = tk > 0.3 ? 0.35 + 0.65 * Math.abs(Math.sin(T * 12)) : em ? (em === 'laugh' ? 1 : 0.45) : call ? 0.75 + 0.25 * (y > 0.05 ? 1 : 0) : 0.4;
   r.draw(S.mouth, m.plain, M4.mul(b, M4.trs(0, 0.6, 0.345, 0, 0.05, 0, 1, mo, 1)));
   for (const sd of [-1, 1]) {
-    const wave = tk > 0.3 ? 0.2 + Math.sin(T * 7 + sd) * 0.45 : call ? (sd > 0 ? 0.9 + Math.sin(T * 9) * 0.45 : -0.2 + y * 3) : -0.55 + Math.sin(T * 2 + sd) * 0.06;
+    const wave = gArm ? gArm[sd > 0 ? 0 : 1] : tk > 0.3 ? 0.2 + Math.sin(T * 7 + sd) * 0.45 : call ? (sd > 0 ? 0.9 + Math.sin(T * 9) * 0.45 : -0.2 + y * 3) : -0.55 + Math.sin(T * 2 + sd) * 0.06;
     r.draw(S.arm, m.shroomStem, M4.mul(b, M4.trs(sd * 0.36, 0.5, 0.06, 0, 0, wave * sd, sd, 1, 1)));
   }
   g.shadow(e.x, e.z, 0.9 * (1 - y * 1.2));
