@@ -45,7 +45,7 @@ await ev(() => { __g.input.kb.up = true; }); await sleep(1500); await ev(() => {
 ok(await until(() => __g.save.flags.jayShadow === 1, 3000), 'pasa la sombra del arrendajo'); await sleep(300); await shot('jay-shadow');
 await place(45, 34.4, Math.PI); await sleep(200); ok(await ev(() => !!__g.near && __g.near.prompt === 'Abrir'), 'cofre de la poza'); await tap('action');
 ok(await until(() => !__g.player.frozen && __g.save.maxHp === 8, 15000, 'action'), 'Gota de Savia del cofre');
-await ev(() => { __g.save.dew = 31; }); await place(7.2, 52.6, Math.PI); await sleep(300); ok(await ev(() => !!__g.near && __g.near.type === 'shroom'), 'Níscalo a mano ' + JSON.stringify(await ev(() => __g.ents.filter((e) => e.type).map((e) => [e.type, e.x, e.z])))); await tap('action'); await sleep(500); await shot('shop');
+await ev(() => { __g.save.dew = 31; for (const e of __g.ents) if (e.enemy) e.dead = true; __g.player.inv = 0; }); await sleep(500); await place(7.2, 52.6, Math.PI); await sleep(300); ok(await ev(() => !!__g.near && __g.near.type === 'shroom'), 'Níscalo a mano ' + JSON.stringify(await ev(() => __g.ents.filter((e) => e.type).map((e) => [e.type, e.x, e.z])))); await tap('action'); await sleep(500); await shot('shop');
 ok(await until(() => !__g.player.frozen && __g.save.maxHp === 10, 20000, 'action'), 'compra la Gota de Savia');
 await place(26, 16.4, Math.PI); await ev(() => { __g.input.kb.up = true; }); ok(await until(() => __g.world.def.id === 'tocon', 15000), 'entra al Tocón'); await sleep(350); await shot('tocon-llegada'); ok(await until(() => !__g.player.frozen, 15000), 'plano de llegada'); await ev(() => { __g.input.kb.up = false; });
 log('— tocón');

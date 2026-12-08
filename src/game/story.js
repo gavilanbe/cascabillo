@@ -79,7 +79,7 @@ export class Story {
   *revealGate(g, gate, delay = 0.5) {
     const p = g.player, ui = g.ui, cam = g.cam; yield delay; while (p.frozen) yield;
     p.frozen = true; p.lock = null; ui.barsT = 1; yield 0.25;
-    const sd = p.z >= gate.z ? 1 : -1, e0 = [gate.x + 3.2, gate.y + 2.0, gate.z + sd * 7.2], e1 = [gate.x + 1.4, gate.y + 1.25, gate.z + sd * 4.8];
+    const sd = p.z >= gate.z ? 1 : -1, e0 = [gate.x + 0.9, gate.y + 2.3, gate.z + sd * 7.6], e1 = [gate.x + 0.45, gate.y + 1.35, gate.z + sd * 4.9];
     cine(g, e0, [gate.x, gate.y + 1.5, gate.z]); yield 0.55;
     gate.speed = 1.5; gate.set(g, true); const c = cam.cine;
     yield* tween(g, 1.7, (k) => { for (let i = 0; i < 3; i++) c.e[i] = lerp(e0[i], e1[i], k); cam.shake = Math.max(cam.shake, 0.1 * (1 - k)); });

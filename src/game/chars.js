@@ -263,7 +263,7 @@ export class HeroRig {
       const d = nrm(S.bd), h = S.hA;
       const Bl = aim(h, [h[0] + d[0] * bladeS, h[1] + d[1] * bladeS, h[2] + d[2] * bladeS], bladeS, S.bn);
       DR(H.blade, m.blade, Bl); DR(H.hilt, m.plainLit, Bl);
-      if (vis) r.draw(H.blade, m.bladeGlow, M4.mul(Rw, Bl), { tint: [1, 0.72, 0.28, (st === 'attack' ? 0.5 : 0.16 + 0.08 * Math.sin(T * 3)) * bladeS] });
+      if (vis) r.draw(H.blade, m.bladeGlow, M4.mul(Rw, Bl), { tint: [1, 0.72, 0.28, (st === 'attack' ? 0.4 : 0.08 + 0.05 * Math.sin(T * 3)) * bladeS] });
       if (vis) this.trail(p, g, Rw);
     }
     this.scarf(p, g, W, dt, vis, ov);
