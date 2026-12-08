@@ -1,5 +1,6 @@
 // Objetos del mundo: hierba, zarzas, rocío, nueces-cofre, vecinos, campanilla, verja, proyectiles.
 import { M4, TAU, clamp, lerp, damp, angDamp, smooth } from '../engine/math.js';
+import { drawSnail, drawShroom } from './chars.js';
 
 const PI = Math.PI;
 const LEAFCOL = [[0.45, 0.62, 0.22], [0.62, 0.72, 0.3], [0.3, 0.48, 0.18]];
@@ -93,18 +94,7 @@ export class Npc {
     if (d < 7) this.yaw = angDamp(this.yaw, Math.atan2(p.x - this.x, p.z - this.z), this.type === 'snail' ? 1.2 : 3, dt);
     this.talkT = damp(this.talkT, g.ui.dialog && g.ui.dialog.who === this ? 1 : 0, 8, dt);
   }
-  draw(g) {
-    const m = g.mats, T = g.time, tk = this.talkT * Math.abs(Math.sin(T * 11)) * 0.05;
-    if (this.type === 'snail') {
-      const S = g.G.snail, b = M4.trs(this.x, this.y, this.z, this.yaw, 0, 0, 1, 1 + Math.sin(T * 1.5) * 0.02 + tk, 1);
-      g.r.draw(S.shell, m.shell, b); g.r.draw(S.slug, m.slug, b); g.r.draw(S.dark, m.plain, b);
-      g.shadow(this.x, this.z, 1.0);
-    } else {
-      const S = g.G.shroom, b = M4.trs(this.x, this.y, this.z, this.yaw, 0, Math.sin(T * 1.8) * 0.03, 1, 1 + Math.sin(T * 2.4) * 0.025 + tk, 1);
-      g.r.draw(S.stem, m.shroomStem, b); g.r.draw(S.cap, m.shroomCap, b); g.r.draw(S.dark, m.plain, b);
-      g.shadow(this.x, this.z, 0.9);
-    }
-  }
+  draw(g) { if (this.type === 'snail') drawSnail(g, this); else drawShroom(g, this); }
 }
 
 export class Husk {

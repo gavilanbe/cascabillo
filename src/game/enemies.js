@@ -2,6 +2,7 @@
 // y la Gran Balanina, madre de gorgojos.
 import { M4, TAU, clamp, lerp, damp, angDamp, angDiff, smooth } from '../engine/math.js';
 import { Spit, Debris } from './entities.js';
+import { Spring, drawWeevil, drawWasp } from './chars.js';
 
 const PI = Math.PI;
 
@@ -30,6 +31,15 @@ class Enemy {
   ov() { return this.flash > 0 ? { flash: [1, 1, 0.9], flashA: this.flash * 0.85 } : this.stun > 0 ? { tint: [0.75, 0.85, 1.25, 1] } : null; }
   stars(g) { if (this.stun > 0) for (let k = 0; k < 3; k++) { const a = g.time * 5 + k * TAU / 3; g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x + Math.cos(a) * this.r * 0.8, this.y + (this.top || 0.9), this.z + Math.sin(a) * this.r * 0.8, 0, 0, 0, 0.14), { tint: [1, 0.95, 0.4, 0.9] }); } }
 }
+
+// Lo que queda un instante al morir: sale despedido, pataleando, y se encoge.
+class Corpse {
+  constructor(e, fn, o = {}) { Object.assign(this, { x: e.x, y: e.y, z: e.z, yaw: e.yaw, vx: e.kx * 0.6, vz: e.kz * 0.6, vy: o.vy === undefined ? 7 : o.vy, t: 0, d: o.d || 0.5, fn, grav: o.grav === undefined ? 24 : o.grav }); }
+  update(g, dt) { this.t += dt; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; this.vy -= this.grav * dt; if (this.t >= this.d) this.dead = true; }
+  draw(g) { const k = this.t / this.d; this.fn(g, this, k, { flash: [1, 1, 0.9], flashA: 0.9 * (1 - k) }); }
+}
+// Reacción elástica al golpe, común a todos.
+function hitSpring(e, dt) { if (!e.sq) { e.sq = new Spring(230, 9); e.pfl = 0; } if (e.flash > e.pfl + 0.3) e.sq.v += 7; e.pfl = e.flash; return clamp(e.sq.step(0, dt), -0.35, 0.35); }
 
 export class Weevil extends Enemy {
   constructor(s, g, small = false) { super(s); this.small = small; this.sc = small ? 0.72 : 1.15; this.hp = small ? 1 : 3; this.r = 0.5 * this.sc; this.top = 0.9 * this.sc; this.walkT = Math.random() * 9; this.wait = 1 + Math.random() * 2; this.tx = this.x; this.tz = this.z; }
@@ -62,11 +72,21 @@ export class Weevil extends Enemy {
     this.hop = damp(this.hop || 0, 0, 6, dt);
     if (this.st !== 'charge' && this.pd < this.r + p.r && Math.abs(p.y - this.y) < 0.8 && !p.busy) { const a = this.pa + PI; this.kx = Math.sin(a) * 2; this.kz = Math.cos(a) * 2; }
   }
+  die(g) { super.die(g); const sc = this.sc; g.spawn(new Corpse(this, (g, c, k, ov) => drawWeevil(g, M4.trs(c.x, c.y + 0.3, c.z, c.yaw, -k * 9, 0, sc * (1 - smooth(0.55, 1, k))), { walk: g.time * 40, amp: 0.8, snout: 0.6, curl: 0.5 }, ov))); }
   draw(g) {
-    const W = g.G.weevil, s = this.sc; let rx = 0, yb = Math.abs(Math.sin(this.walkT)) * 0.05 + (this.hop || 0) * 0.5 * Math.abs(Math.sin(this.t * 10)), sh = 0;
-    if (this.st === 'wind') { rx = -0.35 * smooth(0, 0.3, this.t); sh = Math.sin(this.t * 60) * 0.03; } else if (this.st === 'charge') rx = 0.3; else if (this.stun > 0) rx = 0.2;
-    const m = M4.trs(this.x + sh, this.y + yb * s, this.z, this.yaw, rx, Math.sin(this.walkT) * 0.07, s), ov = this.ov() || (this.small ? { tint: [1.15, 0.95, 0.8, 1] } : null);
-    g.r.draw(W.main, g.mats.weevil, m, ov); g.r.draw(W.dark, g.mats.plainLit, m, ov);
+    const s = this.sc, T = g.time, dt = Math.min(g.dt || 0, 0.05), q = hitSpring(this, dt), st = this.st;
+    const mv = dt > 0 ? Math.hypot(this.x - (this.px ?? this.x), this.z - (this.pz ?? this.z)) / dt : 0; this.px = this.x; this.pz = this.z; this.mvA = damp(this.mvA || 0, mv > 0.3 ? 1 : 0, 10, dt);
+    const P = { walk: this.walkT, amp: this.mvA, rx: 0.04, rz: Math.sin(this.walkT) * 0.06 * this.mvA, yb: Math.abs(Math.sin(this.walkT)) * 0.04 * this.mvA, zb: 0, sy: 1, sz: 1, snout: 0.08 + Math.sin(T * 3.1 + this.home.x) * 0.14, snoutY: Math.sin(T * 1.7 + this.home.z) * 0.2, front: 0, shx: 0 };
+    if (st === 'chase') { P.snout = -0.1 + Math.sin(this.walkT * 2) * 0.06; P.snoutY = 0; P.rx = 0.1; }
+    else if (st === 'wind') { // anticipación: recula, se agacha, alza la trompa y escarba
+      const k = smooth(0, 0.28, this.t), tr = smooth(0.2, 0.55, this.t);
+      P.rx = -0.3 * k; P.zb = -0.2 * k; P.sy = 1 - 0.14 * k; P.sz = 1 - 0.06 * k; P.snout = -0.95 * k; P.snoutY = 0; P.walk = T * 30; P.amp = 0.55 * k; P.shx = Math.sin(T * 62) * 0.035 * tr; P.yb = 0;
+    } else if (st === 'charge') { const k = smooth(0, 0.08, this.t); P.rx = 0.24; P.sz = 1 + 0.22 * k; P.sy = 1 - 0.1 * k; P.snout = -0.62; P.snoutY = 0; P.amp = 1; P.zb = 0.08; }
+    else if (st === 'rest') { P.rx = 0.14; P.sy = 1 + Math.sin(T * 17) * 0.035; P.snout = 0.4 + Math.sin(T * 17) * 0.05; P.snoutY = 0; P.amp = 0; P.yb = -0.03; }
+    if (this.stun > 0) { P.rz = Math.sin(T * 7) * 0.16; P.rx = 0.16; P.snout = 0.55; P.snoutY = Math.sin(T * 7) * 0.3; P.amp = 0.25; P.walk = T * 6; }
+    const hop = (this.hop || 0); P.yb += hop * 0.5 * Math.abs(Math.sin(this.t * 10)); P.snout -= hop * 0.6; P.sy *= 1 + q; P.sz *= 1 - q * 0.5;
+    const ov = this.ov() || (this.small ? { tint: [1.15, 0.95, 0.8, 1] } : null);
+    drawWeevil(g, M4.trs(this.x, this.y, this.z, this.yaw, 0, 0, s), P, ov);
     g.shadow(this.x, this.z, 0.6 * s); this.stars(g);
   }
 }
@@ -96,12 +116,19 @@ export class Wasp extends Enemy {
       if (this.t > 0.75) { this.st = 'idle'; this.cool = 2 + Math.random() * 1.5; }
     }
   }
+  die(g) { super.die(g); g.spawn(new Corpse(this, (g, c, k, ov) => drawWasp(g, M4.trs(c.x, c.y, c.z, c.yaw + k * 14, 0.6, k * 5, 1.25 * (1 - smooth(0.6, 1, k))), { curl: 0.4, limp: true, legs: 0.5 }, ov), { vy: 4, grav: 18, d: 0.55 })); }
   draw(g) {
-    const W = g.G.wasp, T = g.time, rx = this.st === 'dive' ? 0.5 : this.st === 'aim' ? -0.4 : 0.1, sh = this.st === 'aim' ? Math.sin(T * 70) * 0.04 : 0;
-    const m = M4.trs(this.x + sh, this.y, this.z, this.yaw, rx, 0, 1.25), ov = this.ov();
-    g.r.draw(W.main, g.mats.wasp, m, ov); g.r.draw(W.dark, g.mats.plainLit, m, ov);
-    const fl = this.stun > 0 ? 0.2 : Math.sin(T * 70) * 0.7;
-    for (const s of [-1, 1]) g.r.draw(W.wing, g.mats.wing, M4.mul(m, M4.trs(s * 0.08, 0.14, 0.05, 0, 0, s * (0.3 + fl), s, 1, 1)));
+    const T = g.time, dt = Math.min(g.dt || 0, 0.05), q = hitSpring(this, dt), st = this.st, sc = 1.25;
+    // se inclina hacia donde se mueve y las patas llegan tarde
+    const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), vx = dt > 0 ? (this.x - (this.px ?? this.x)) / dt : 0, vz = dt > 0 ? (this.z - (this.pz ?? this.z)) / dt : 0; this.px = this.x; this.pz = this.z;
+    this.bk = damp(this.bk || 0, clamp(-(vx * cs - vz * sn) * 0.09, -0.5, 0.5), 8, dt); this.fw = damp(this.fw || 0, clamp((vx * sn + vz * cs) * 0.06, -0.3, 0.5), 8, dt);
+    if (!this.lg) this.lg = new Spring(60, 6);
+    let rx = 0.1 + this.fw, curl = -0.3 + Math.sin(T * 3 + this.orb) * 0.1, sh = 0, sy = 1, sz = 1, limp = false;
+    if (st === 'aim') { const k = smooth(0, 0.25, this.t), tr = smooth(0.15, 0.6, this.t); rx = -0.6 * k; curl = -1.3 * k - 0.3; sh = Math.sin(T * 75) * 0.045 * tr; sy = 1 + 0.1 * k; sz = 1 - 0.08 * k; }
+    else if (st === 'dive') { rx = 0.75; curl = -1.55; sz = 1.22; sy = 0.88; }
+    if (this.stun > 0) { rx = 0.35; curl = 0.25; limp = true; this.bk = Math.sin(T * 6) * 0.3; }
+    sy *= 1 + q; sz *= 1 - q * 0.5; const sx = 1 / Math.sqrt(sy * sz), legs = this.lg.step(-rx * 0.7 - this.fw, dt);
+    drawWasp(g, M4.trs(this.x + sh, this.y, this.z, this.yaw, rx, this.bk, sc * sx, sc * sy, sc * sz), { curl, legs, limp }, this.ov());
     g.shadow(this.x, this.z, 0.4, this.gy); this.stars(g);
   }
 }
@@ -122,9 +149,18 @@ export class Gall extends Enemy {
       g.spawn(new Spit(sx, sy, sz, dx / d * 7.5, dy / d * 7.5, dz / d * 7.5, this));
     }
   }
+  die(g) { super.die(g); g.spawn(new Corpse(this, (g, c, k, ov) => { const G = g.G.gall, m = M4.trs(c.x, this.y, c.z, c.yaw, 0, Math.sin(k * 30) * 0.2 * (1 - k), 1.15 * (1 + 0.35 * Math.sin(k * PI)), 1.15 * (1 - k * 0.9), 1.15 * (1 + 0.35 * Math.sin(k * PI))); g.r.draw(G.main, g.mats.gall, m, ov); g.r.draw(G.dark, g.mats.plainLit, m, ov); }, { vy: 0, grav: 0, d: 0.4 })); }
   draw(g) {
-    const G = g.G.gall, s = 1.15, k = this.swell * 0.18, m = M4.trs(this.x, this.y, this.z, this.yaw, 0, Math.sin(g.time * 2) * 0.04, s * (1 + k), s * (1 - k * 0.6 + Math.sin(g.time * 3) * 0.02), s * (1 + k)), ov = this.ov();
-    g.r.draw(G.main, g.mats.gall, m, ov); g.r.draw(G.dark, g.mats.plain, m, ov);
+    const G = g.G.gall, T = g.time, dt = Math.min(g.dt || 0, 0.05), q = hitSpring(this, dt), s = 1.15, sw = Math.max(0, this.swell);
+    if (!this.kick) { this.kick = new Spring(150, 7); this.wob = new Spring(90, 5); this.psw = 0; this.mp = 0; }
+    if (this.swell < -0.2 && this.psw > 0.4) { this.kick.v += 9; this.mp = 1; } this.psw = this.swell;   // el escupitajo: latigazo hacia delante
+    if (this.flash > 0.9) this.wob.v += (Math.random() < 0.5 ? -1 : 1) * 1.2;
+    this.mp = damp(this.mp, 0, 7, dt);
+    const k = sw * 0.2, rx = -0.32 * sw + clamp(this.kick.step(0, dt), -0.6, 0.6), rz = Math.sin(T * 2) * 0.04 + clamp(this.wob.step(0, dt), -0.5, 0.5), sh = sw > 0.75 ? Math.sin(T * 70) * 0.02 : 0;
+    const br = Math.sin(T * 3) * 0.02, sy = (1 - k * 0.5 + br) * (1 + q), sxz = (1 + k) * (1 - q * 0.4);
+    const m = M4.trs(this.x + sh, this.y, this.z, this.yaw, rx, rz, s * sxz, s * sy, s * sxz), ov = this.ov();
+    g.r.draw(G.main, g.mats.gall, m, ov); g.r.draw(G.dark, g.mats.plainLit, m, ov); g.r.draw(G.face, g.mats.plain, m, ov);
+    const ms = 0.75 + 0.55 * sw + this.mp * 0.7; g.r.draw(G.lips, g.mats.plainLit, M4.mul(m, M4.trs(0, 0.56, 0.4, 0, 0.12, 0, ms, ms, 1 + sw * 0.8)), ov);
     g.shadow(this.x, this.z, 0.65); this.stars(g);
   }
 }
@@ -187,19 +223,23 @@ export class Boss extends Enemy {
     if (this.st !== 'charge' && this.pd < this.r + p.r && !p.busy) { p.x += Math.sin(this.pa) * (this.r + p.r - this.pd); p.z += Math.cos(this.pa) * (this.r + p.r - this.pd); }
   }
   draw(g) {
-    const W = g.G.weevil, s = this.sc, T = g.time; let rx = 0, sh = 0, yb = Math.abs(Math.sin(this.walkT)) * 0.08, rz = Math.sin(this.walkT) * 0.04, sy = 1;
-    if (this.st === 'sleep') { sy = 0.9 + Math.sin(T * 1.2) * 0.03; rx = 0.12; }
-    else if (this.st === 'wind') { rx = -0.3 * smooth(0, 0.4, this.t); sh = Math.sin(T * 70) * 0.06; }
-    else if (this.st === 'charge') rx = 0.22;
-    else if (this.st === 'stuck') { rx = 0.3; sh = Math.sin(T * 30) * 0.05 * (1 + this.flash); rz = Math.sin(T * 9) * 0.06; }
-    else if (this.st === 'roar') { rx = -0.5 * Math.sin(clamp(this.t / 1.1, 0, 1) * PI); sy = 1 + 0.1 * Math.sin(T * 40); }
-    else if (this.st === 'dying') { rz = smooth(0.8, 2.2, this.t) * 1.5; sh = Math.sin(T * 60) * 0.08 * (1 - smooth(0.8, 2.2, this.t)); sy = 1 - 0.3 * smooth(2.2, 3, this.t); }
-    const m = M4.trs(this.x + sh, this.y + yb, this.z, this.yaw, rx, rz, s, s * sy, s);
+    const s = this.sc, T = g.time, dt = Math.min(g.dt || 0, 0.05), q = hitSpring(this, dt) * 0.5, st = this.st, t = this.t;
+    const P = { walk: this.walkT, amp: 0, rx: 0, rz: 0, yb: 0, zb: 0, sy: 1, sz: 1, snout: 0, snoutY: 0, front: 0, shx: 0 };
+    if (st === 'sleep') { P.sy = 0.9 + Math.sin(T * 1.2) * 0.035; P.rx = 0.14; P.snout = 0.5; P.yb = -0.06; P.curl = -0.25; }
+    else if (st === 'stalk') { P.amp = 0.8; P.yb = Math.abs(Math.sin(this.walkT)) * 0.05; P.rz = Math.sin(this.walkT) * 0.05; P.snout = Math.sin(T * 2.4) * 0.18; P.snoutY = Math.sin(T * 1.3) * 0.25; P.rx = 0.05; }
+    else if (st === 'wind') { const k = smooth(0, 0.35, t), tr = smooth(0.25, 0.8, t); P.rx = -0.32 * k; P.zb = -0.2 * k; P.sy = 1 - 0.14 * k; P.snout = -1.0 * k; P.walk = T * 26; P.amp = 0.6 * k; P.shx = Math.sin(T * 60) * 0.03 * tr; }
+    else if (st === 'charge') { const k = smooth(0, 0.1, t); P.rx = 0.22; P.sz = 1 + 0.2 * k; P.sy = 1 - 0.1 * k; P.snout = -0.62; P.amp = 1; P.zb = 0.08; }
+    else if (st === 'stuck') { const im = Math.exp(-t * 5); P.rx = 0.3 + 0.12 * im * Math.cos(t * 26); P.sz = 1 - 0.2 * im * Math.cos(t * 26); P.shx = Math.sin(T * 30) * 0.02 * (1 + this.flash); P.rz = Math.sin(T * 9) * 0.07; P.walk = -T * 22; P.amp = 0.7; P.snout = -0.55; }
+    else if (st === 'roar') { const k = Math.sin(clamp(t / 1.1, 0, 1) * PI); P.rx = -0.55 * k; P.front = 1.0 * k; P.snout = -1.1 * k + Math.sin(T * 45) * 0.08 * k; P.sy = 1 + 0.08 * Math.sin(T * 40) * k; P.yb = 0.1 * k; }
+    else if (st === 'dying') { const k = smooth(0.8, 2.2, t); P.rz = k * 1.5; P.shx = Math.sin(T * 60) * 0.03 * (1 - k); P.sy = 1 - 0.3 * smooth(2.2, 3, t); P.walk = T * 30 * (1 - k); P.amp = 0.8 * (1 - smooth(2, 2.8, t)); P.snout = 0.6 * k; P.curl = 0.5 * k; }
+    P.sy *= 1 + q; P.sz *= 1 - q * 0.5;
+    const Rm = M4.trs(this.x, this.y, this.z, this.yaw, 0, 0, s);
     const ov = this.flash > 0 ? { flash: [1, 1, 0.9], flashA: this.flash * 0.85 } : { tint: this.phase2 ? [1.25, 0.72, 0.6, 1] : [0.85, 0.78, 0.9, 1] };
-    g.r.draw(W.main, g.mats.weevil, m, ov); g.r.draw(W.dark, g.mats.plainLit, m, ov);
+    drawWeevil(g, Rm, P, ov);
     // la gota de resina de la espalda: su punto blando
-    const open = this.st === 'stuck' || this.stun > 0, pulse = open ? 1 + Math.sin(T * 12) * 0.12 : 1;
-    g.r.draw(g.G.drop.heart, g.mats.gold, M4.mul(m, M4.trs(0, 0.5, -0.42, 0, -1.1, 0, 0.62 * pulse)), open ? { tint: [1.5, 1.3, 0.9, 1] } : { tint: [0.9, 0.6, 0.4, 1] });
+    const open = st === 'stuck' || this.stun > 0, pulse = open ? 1 + Math.sin(T * 12) * 0.12 : 1;
+    const Bm = M4.mul(Rm, M4.mul(M4.trs(P.shx, 0.3 + P.yb, P.zb, 0, P.rx, P.rz), M4.trs(0, -0.3, 0)));
+    g.r.draw(g.G.drop.heart, g.mats.gold, M4.mul(Bm, M4.trs(0, 0.66, -0.34, 0, -0.95, 0, 0.58 * pulse)), open ? { tint: [1.5, 1.3, 0.9, 1] } : { tint: [0.9, 0.6, 0.4, 1] });
     g.shadow(this.x, this.z, 2.2); this.stars(g);
   }
 }
