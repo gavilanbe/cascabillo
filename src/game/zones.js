@@ -144,7 +144,7 @@ export const ZONES = {
   tocon: {
     id: 'tocon', name: 'El Tocón Hueco', theme: 'stump', sky: 'skyDark', song: 'tocon',
     env: { fogC: [0.07, 0.05, 0.035], fogP: [7, 36, 0.97], grade: [1.03, 0.99, 0.92], tint: [0.84, 0.74, 0.64, 1], amb: [0.62, 0.52, 0.42], lcol: [0.7, 0.5, 0.25], glow: 1.5 },
-    cam: { dist: 5.6, pitch: 0.62 },
+    cam: { dist: 6.8, pitch: 0.47 },
     h: [
       '######################',
       '#######22222222#######',

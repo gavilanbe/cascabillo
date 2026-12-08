@@ -2,7 +2,7 @@
 import { MB, shade, GREY } from '../engine/mesh.js';
 import { M4, TAU, lerp, clamp } from '../engine/math.js';
 import { material } from '../engine/gl.js';
-import { heroParts2, weevilParts2, waspParts2, gallParts2, snailParts2, shroomParts2 } from './chars.js';
+import { burstMesh, samaraParts2, heroParts2, weevilParts2, waspParts2, gallParts2, snailParts2, shroomParts2 } from './chars.js';
 
 const PI = Math.PI;
 // Perfil de esfera/elipsoide para tornear: n segmentos, radio r, semialtura h.
@@ -57,7 +57,7 @@ export function makeMaterials(T) {
     part: m({ t0: T.dot, mode: 4, blend: 'blend', order: 7 }), partAdd: m({ t0: T.spark, mode: 4, blend: 'add', fogK: 0, order: 8 }),
     partLeaf: m({ t0: T.leafbit, mode: 4, blend: 'cutout', cut: 0.5, tint: [2, 2, 2, 1] }), ringFx: m({ t0: T.ring, mode: 4, blend: 'add', fogK: 0, order: 6 }),
     arc: m({ t0: T.arc, mode: 4, blend: 'add', fogK: 0, order: 9 }),
-    acorn: m({ t0: T.acorn, lit }), cap: m({ t0: T.cap, lit }), twig: m({ t0: T.twig, lit }), blade: m({ t0: T.blade, lit: 0.3 }),
+    acorn: m({ t0: T.acorn, lit }), cap: m({ t0: T.cap, lit }), twig: m({ t0: T.twig, lit }), blade: m({ t0: T.blade, lit: 0.3 }), bladeGlow: m({ t0: T.blade, mode: 4, blend: 'add', fogK: 0, order: 6, depthWrite: false }),
     weevil: m({ t0: T.weevil, lit }), wasp: m({ t0: T.wasp, lit }), wing: m({ t0: T.wing, mode: 4, blend: 'blend', order: 7 }), gall: m({ t0: T.gall, lit }),
     shell: m({ t0: T.shell, lit }), slug: m({ t0: T.slug, lit }), shroomCap: m({ t0: T.shroomCap, lit }), shroomStem: m({ t0: T.shroomStem, lit }),
     walnut: m({ t0: T.walnut, lit }), walnutIn: m({ t0: T.walnutIn, lit }), feather: m({ t0: T.feather, lit }), jayWing: m({ t0: T.jayWing, lit }),
@@ -237,6 +237,7 @@ export function makeModels(r) {
   G.hero = build(heroParts()); G.weevil = build(weevilParts()); G.wasp = build(waspParts()); G.gall = build(gallParts());
   G.snail = build(snailParts()); G.shroom = build(shroomParts(true)); G.walnut = build(walnutParts()); G.drop = build(dropParts());
   G.samara = build(samaraParts()); G.bell = build(bellParts()); G.gate = build(gateParts()); G.jay = build(jayParts()); G.sprout = build(sproutParts());
+  G.burst = burstMesh().build(r); G.samara = build(samaraParts2());
   Object.assign(G.hero, build(heroParts2())); G.weevil = build(weevilParts2()); G.wasp = build(waspParts2()); G.gall = build(gallParts2()); G.snail = build(snailParts2()); G.shroom = build(shroomParts2());
   G.ball = new MB().lathe(sph(1, 1, 5), 8, { color: litc }).build(r);
   G.husk = new MB().lathe([[0.001, 0], [0.07, 0.03], [0.2, 0.14], [0.3, 0.3], [0.335, 0.45], [0.32, 0.58], [0.27, 0.68], [0.001, 0.7]], 9, { color: (x, y, z, t, a, nx, ny) => { const c = shade(0.3 + 0.4 * ny); return [c[0] * 0.8, c[1] * 0.8, c[2] * 0.85, 1]; } })

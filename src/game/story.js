@@ -10,6 +10,11 @@ export function* wait(t) { yield t; }
 export function* tween(g, dur, fn) { let t = 0; while (t < dur) { t += g.rawDt; fn(smooth(0, 1, clamp(t / dur, 0, 1)), clamp(t / dur, 0, 1)); yield; } fn(1, 1); }
 export function* say(g, who, name, text, opts) { g.ui.say(who, name, text, opts); const d = g.ui.dialog; yield () => d.closed; return d.result; }
 function* fade(g, to, dur, col = [0, 0, 0]) { const from = g.r.fade; g.r.fadeC = col; yield* tween(g, dur, (k) => { g.r.fade = lerp(from, to, k); }); }
+const oback = (t) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+const ITEM = {
+  heart: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m),
+  samara: (gg, m) => { gg.r.draw(gg.G.samara.seed, gg.mats.twig, m); gg.r.draw(gg.G.samara.wing, gg.mats.plain, m); },
+};
 const cine = (g, e, t) => { g.cam.cine = { e: e.slice(), t: t.slice() }; };
 function* cineTo(g, e, t, dur) { const c = g.cam.cine || { e: g.cam.eye.slice(), t: g.cam.target.slice() }, e0 = c.e.slice(), t0 = c.t.slice(); g.cam.cine = c; yield* tween(g, dur, (k) => { for (let i = 0; i < 3; i++) { c.e[i] = lerp(e0[i], e[i], k); c.t[i] = lerp(t0[i], t[i], k); } }); }
 
@@ -69,32 +74,79 @@ export class Story {
     g.run((function* () { g.player.frozen = true; yield* say(g, null, '', t); g.player.frozen = false; })());
   }
   // ------------------------------------------------------------ objetos
-  *give(g, kind, title, sub) {
-    const p = g.player, s = g.save; p.pose = 'get'; p.yaw = g.cam.yaw + PI; g.ui.barsT = 0.6;
-    if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; p.holdItem = (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m); }
-    else if (kind === 'samara') { s.flags.samara = 1; p.holdItem = (gg, m) => { gg.r.draw(gg.G.samara.seed, gg.mats.twig, m); gg.r.draw(gg.G.samara.wing, gg.mats.plain, m); }; }
-    const len = g.audio.jingle(kind === 'heart' ? JINGLES.heart : JINGLES.item) || 2.5; g.ui.banner = { title, sub, t: 0, d: len + 0.8 };
-    for (let k = 0; k < 14; k++) g.fx.add('spark', { x: p.x + (Math.random() - 0.5) * 1.4, y: p.y + 1.2 + Math.random() * 1.2, z: p.z + (Math.random() - 0.5) * 1.4, vy: 0.8, size: 0.2, life: 1.2, r: 1, g: 0.85, b: 0.4, fadeIn: 0.2 });
-    yield len + 0.3; p.pose = null; p.holdItem = null; g.ui.barsT = 0;
+  // Se abre una puerta: corte a la puerta, un tiempo de espera, la raíz se recoge temblando
+  // mientras la cámara se acerca, la musiquilla de «algo ha pasado» y corte de vuelta.
+  *revealGate(g, gate, delay = 0.5) {
+    const p = g.player, ui = g.ui, cam = g.cam; yield delay; while (p.frozen) yield;
+    p.frozen = true; p.lock = null; ui.barsT = 1; yield 0.25;
+    const sd = p.z >= gate.z ? 1 : -1, e0 = [gate.x + 3.2, gate.y + 2.0, gate.z + sd * 7.2], e1 = [gate.x + 1.4, gate.y + 1.25, gate.z + sd * 4.8];
+    cine(g, e0, [gate.x, gate.y + 1.5, gate.z]); yield 0.55;
+    gate.speed = 1.5; gate.set(g, true); const c = cam.cine;
+    yield* tween(g, 1.7, (k) => { for (let i = 0; i < 3; i++) c.e[i] = lerp(e0[i], e1[i], k); cam.shake = Math.max(cam.shake, 0.1 * (1 - k)); });
+    g.audio.jingle(JINGLES.secret); for (let k = 0; k < 16; k++) g.fx.add('spark', { x: gate.x + (Math.random() - 0.5) * 3.4, y: gate.y + 0.3 + Math.random() * 2.4, z: gate.z + (Math.random() - 0.5) * 0.6, vy: 0.8, size: 0.2 + Math.random() * 0.14, life: 1.1, r: 1, g: 0.88, b: 0.45, fadeIn: 0.25 });
+    yield 1.5; cam.cine = null; ui.barsT = 0; p.frozen = false; gate.speed = 0; g.saveGame();
   }
-  getLeaf(g) {
+  // La escena de conseguir algo: se agacha (anticipación), lo alza de un salto, destello,
+  // sol de rayos girando, chispas que suben y la cámara acercándose durante la fanfarria.
+  *give(g, kind, title, sub) {
+    const p = g.player, s = g.save, ui = g.ui, cam = g.cam, yaw = cam.cine ? Math.atan2(cam.eye[0] - p.x, cam.eye[2] - p.z) : cam.yaw + PI, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const back = cam.cine ? null : { e: cam.eye.slice(), t: cam.target.slice() };
+    p.yaw = yaw; ui.barsT = 1; p.pose = 'prep'; g.sfx('windup');
+    yield* cineTo(g, [p.x + fx * 3.5, p.y + 1.05, p.z + fz * 3.5], [p.x, p.y + 0.95, p.z], 0.4);
+    if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; ui.heartPulse = 1; } else if (kind === 'samara') s.flags.samara = 1;
+    p.holdItem = ITEM[kind] || null; p.holdK = 0; p.pose = 'get'; p.rig.sq.v += 6; g.sfx('shine'); g.r.fadeC = [1, 0.97, 0.85]; g.r.fade = 0.55;
+    const gy = p.y + (kind === 'leaf' ? 1.78 : 1.85), ox = kind === 'leaf' ? 0.44 : 0; g.itemGlow = { x: p.x + ox * Math.cos(yaw) - fx * 0.25, y: gy, z: p.z - ox * Math.sin(yaw) - fz * 0.25, k: 0 };
+    g.fx.burst('spark', p.x, gy, p.z, 24, { speed: 4.5, up: 1.5, col: [[1, 0.9, 0.5], [1, 1, 0.85]], size: 0.3, life: 0.6, grav: 1.5, drag: 3 }); g.ring(p.x, p.y + 0.06, p.z, 5, [1, 0.85, 0.4]);
+    const len = g.audio.jingle(kind === 'heart' ? JINGLES.heart : JINGLES.item) || 2.5; ui.banner = { kind: 'item', title, sub, t: 0, d: len + 0.5 };
+    const dur = len + 0.2, c = cam.cine, e0 = c.e.slice(), e1 = [p.x + fx * 2.7, p.y + 0.8, p.z + fz * 2.7]; let t = 0;
+    while (t < dur) {
+      t += g.rawDt; const k = smooth(0, 1, clamp(t / dur, 0, 1)); g.r.fade = 0.55 * Math.max(0, 1 - t / 0.35);
+      g.itemGlow.k = oback(clamp(t / 0.4, 0, 1)) * (1 - smooth(dur - 0.4, dur, t)); p.holdK = oback(clamp(t / 0.35, 0, 1));
+      for (let i = 0; i < 3; i++) c.e[i] = lerp(e0[i], e1[i], k);
+      if (Math.random() < g.rawDt * 16) { const a = Math.random() * TAU, d = 0.5 + Math.random() * 0.9; g.fx.add('spark', { x: p.x + Math.cos(a) * d, y: p.y + 0.2 + Math.random() * 0.6, z: p.z + Math.sin(a) * d, vy: 1.4 + Math.random(), size: 0.16 + Math.random() * 0.12, life: 1.1, r: 1, g: 0.86, b: 0.42, fadeIn: 0.2 }); }
+      yield;
+    }
+    g.r.fade = 0; g.itemGlow = null; p.pose = null; p.holdItem = null;
+    if (back) { yield* cineTo(g, back.e, back.t, 0.35); cam.cine = null; ui.barsT = 0; }
+  }
+  getLeaf(g, lp) {
     g.run((function* (st) {
-      const p = g.player; p.frozen = true; g.save.flags.leaf = 1;
+      const p = g.player, ui = g.ui, cam = g.cam; p.frozen = true; ui.barsT = 1;
+      const back = { e: cam.eye.slice(), t: cam.target.slice() }; let cx = cam.eye[0] - p.x, cz = cam.eye[2] - p.z; const cl = Math.hypot(cx, cz) || 1; cx /= cl; cz /= cl;
+      if (Math.hypot(lp.x - p.x, lp.z - p.z) > 0.2) p.yaw = Math.atan2(lp.x - p.x, lp.z - p.z); p.pose = 'look';
+      // contrapicado: la bellota mirando arriba y la hoja soltándose por fin
+      yield* cineTo(g, [p.x + cx * 3.3 - cz * 1.5, p.y + 0.55, p.z + cz * 3.3 + cx * 1.5], [lp.x, lp.y + 1.35, lp.z], 0.7);
+      g.sfx('wind'); yield 0.5;
+      yield* tween(g, 1.7, (k, l) => { lp.fall = l; lp.h = lerp(2.25, 1.2, l * l * (3 - 2 * l)); });
+      lp.dead = true; g.save.flags.leaf = 1;
       yield* st.give(g, 'leaf', 'La Marcescente', 'La hoja que no cae');
+      p.state = 'attack'; p.combo = 2; p.t = 0; g.sfx('spin'); yield 0.56; p.state = 'idle'; p.t = 0;   // la estrena con una floritura
       yield* say(g, null, '', 'Se secó en la rama y no quiso soltarse. Corta como si tuviera algo que demostrar.');
-      p.frozen = false; g.ui.toast = { t: 0, w: 520, items: [['J', 'Tajo'], ['L', 'Sombrero'], ['Mayús', 'Fijar']] }; g.saveGame();
+      yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; ui.barsT = 0;
+      p.frozen = false; g.ui.toast = { t: 0, items: [['J', 'Tajo'], ['L', 'Sombrero'], ['Mayús', 'Fijar']] }; g.saveGame();
       yield 1.5; const w = g.world; for (const [x, z] of [[21, 13], [27, 13]]) { g.spawn(new Weevil({ x, z, y: w.hAt(x, z) }, g)); g.fx.burst('soft', x, w.hAt(x, z) + 0.3, z, 8, { speed: 2, up: 2, col: [0.6, 0.5, 0.35], size: 0.3, life: 0.5, grav: 2 }); } g.sfx('alert');
     })(this));
   }
+  // El cofre: tiembla cada vez más, se encoge, y la tapa salta con luz saliendo de dentro.
   openChest(g, ch) {
     g.run((function* (st) {
-      const p = g.player; p.frozen = true; g.sfx('open'); yield 0.7;
-      if (ch.content === 'samara') {
-        yield* st.give(g, 'samara', 'Sámara', 'Vuela y vuelve');
-        yield* say(g, null, '', 'La semilla con ala del arce. Fija lo que quieras alcanzar y lánzala: gira, golpea y regresa.');
-        g.ui.toast = { t: 0, w: 380, items: [['Mayús', 'Fijar'], ['I', 'Lanzar']] };
-      } else if (ch.content === 'heart') { yield* st.give(g, 'heart', 'Gota de Savia', null); }
-      else { g.audio.jingle(JINGLES.small); for (let k = 0; k < 4; k++) g.spawn(new Pickup(ch.x, ch.y + 0.8, ch.z, 'dew5')); yield 0.5; }
+      const p = g.player, ui = g.ui, cam = g.cam; p.frozen = true; ui.barsT = 1;
+      const back = { e: cam.eye.slice(), t: cam.target.slice() }, ax = Math.atan2(ch.x - p.x, ch.z - p.z), mx = (ch.x + p.x) / 2, mz = (ch.z + p.z) / 2, sx = Math.cos(ax), sz = -Math.sin(ax);
+      const sd = ((cam.eye[0] - mx) * sx + (cam.eye[2] - mz) * sz) >= 0 ? 1 : -1;
+      p.yaw = ax; p.pose = 'prep';
+      yield* cineTo(g, [mx + sx * sd * 3.3 - Math.sin(ax) * 2.2, ch.y + 1.9, mz + sz * sd * 3.3 - Math.cos(ax) * 2.2], [ch.x, ch.y + 0.8, ch.z], 0.55);
+      g.sfx('grow'); let rt = 0; yield* tween(g, 0.85, (k) => { ch.shake = k; rt -= g.rawDt; if (rt < 0) { rt = 0.2 - k * 0.12; g.sfx('rattle'); } });
+      yield* tween(g, 0.12, (k) => { ch.sq = k; });
+      ch.shake = 0; ch.opened = true; ch.glowT = 1; ch.lidS.v += 7; g.sfx('open'); g.sfx('shine'); cam.shake = 0.2; p.pose = 'look'; p.rig.sq.v += 4.5; p.vx = -Math.sin(ax) * 2.5; p.vz = -Math.cos(ax) * 2.5;
+      g.fx.burst('spark', ch.x, ch.y + 0.8, ch.z, 20, { speed: 3.5, up: 5, col: [[1, 0.9, 0.5], [1, 1, 0.85]], size: 0.26, life: 0.7, grav: 6 }); g.ring(ch.x, ch.y + 0.06, ch.z, 3.6, [1, 0.85, 0.4]);
+      yield* tween(g, 0.3, (k) => { ch.sq = -0.6 * (1 - k); });
+      yield 0.35;
+      if (ITEM[ch.content]) {
+        ch.item = ITEM[ch.content]; yield* tween(g, 0.75, (k) => { ch.itemY = lerp(0.5, 2.0, k); ch.itemS = lerp(0.2, 1, k); }); yield 0.2; ch.item = null;
+        if (ch.content === 'samara') { yield* st.give(g, 'samara', 'Sámara', 'Vuela y vuelve'); yield* say(g, null, '', 'La semilla con ala del arce. Fija lo que quieras alcanzar y lánzala: gira, golpea y regresa.'); g.ui.toast = { t: 0, items: [['Mayús', 'Fijar'], ['I', 'Lanzar']] }; }
+        else yield* st.give(g, 'heart', 'Gota de Savia', null);
+      } else { g.audio.jingle(JINGLES.small); for (let k = 0; k < 4; k++) { g.spawn(new Pickup(ch.x, ch.y + 0.8, ch.z, 'dew5')); g.sfx('dew'); yield 0.1; } p.pose = null; yield 0.6; }
+      ch.glowT = 0.2; p.pose = null; yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; ui.barsT = 0;
       p.frozen = false; g.saveGame();
     })(this));
   }
@@ -126,8 +178,8 @@ export class Story {
   event(g, name, ent) {
     const f = g.save.flags, id = g.world.def.id;
     if (id === 'tocon') {
-      if (name === 'kill' && !f.gate1 && !g.ents.some((e) => e.room1 && !e.dead && e !== ent)) { f.gate1 = 1; g.run((function* (st) { yield 0.5; g.audio.jingle(JINGLES.small); st.gate1.set(g, true); g.saveGame(); })(this)); }
-      if (name === 'bell') g.run((function* (st) { const p = g.player; p.frozen = true; yield 0.4; g.ui.barsT = 1; cine(g, [22, 6.5, 27], [22, 2.5, 19]); yield 0.5; st.gate2.set(g, true); g.audio.jingle(JINGLES.small); yield 1.6; g.cam.cine = null; g.ui.barsT = 0; p.frozen = false; g.saveGame(); })(this));
+      if (name === 'kill' && !f.gate1 && !g.ents.some((e) => e.room1 && !e.dead && e !== ent)) { f.gate1 = 1; g.run(this.revealGate(g, this.gate1, 0.9)); }
+      if (name === 'bell') g.run(this.revealGate(g, this.gate2, 0.5));
       if (name === 'bossSpawn') for (const s of [-1, 1]) { const x = ent.x + s * 5, z = ent.z + 3, y = g.world.hAt(x, z); if (y < 3) { g.spawn(new Weevil({ x, z, y }, g, true)); g.fx.burst('soft', x, y + 0.3, z, 8, { speed: 2, up: 2, col: [0.6, 0.5, 0.35], size: 0.3, life: 0.5, grav: 2 }); } }
       if (name === 'bossDying') g.run(this.bossEnd(g, ent));
     }

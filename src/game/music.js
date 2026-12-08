@@ -58,8 +58,12 @@ export const SONGS = {
 };
 
 export const JINGLES = {
-  item: { bpm: 132, tracks: [{ inst: 'flute', vol: 0.26, notes: 'G4:0.5 B4:0.5 D5:0.5 F#5:0.5 A5:0.5 G5:0.5 B5:3' }, { inst: 'pluck', vol: 0.2, notes: 'G3:0.5 D4:0.5 G4:0.5 A4:0.5 C5:0.5 D5:0.5 G3+D4+G4+B4:3' }, { inst: 'bass', vol: 0.22, notes: 'G2:1.5 C3:0.75 D3:0.75 G2:3' }] },
-  heart: { bpm: 120, tracks: [{ inst: 'flute', vol: 0.24, notes: 'D5:0.5 G5:0.5 B5:0.5 D6:2.5' }, { inst: 'pad', vol: 0.14, notes: 'G3+B3+D4:4' }] },
+  item: { bpm: 132, tracks: [
+    { inst: 'flute', vol: 0.26, notes: 'G4:0.5 B4:0.5 D5:0.5 F#5:0.5 A5:0.5 G5:0.5 B5:3.5' }, { inst: 'flute', vol: 0.15, notes: 'D4:0.5 G4:0.5 B4:0.5 D5:0.5 F#5:0.5 E5:0.5 G5:3.5' },
+    { inst: 'pluck', vol: 0.2, notes: 'G3:0.5 D4:0.5 G4:0.5 A4:0.5 C5:0.5 D5:0.5 G3+D4+G4+B4:3.5' }, { inst: 'pad', vol: 0.13, notes: 'G3+B3+D4:1.5 C4+E4+G4:0.75 D4+F#4+A4:0.75 G3+B3+D4+G4:3.5' },
+    { inst: 'mallet', vol: 0.16, notes: '-:3 G5:0.25 B5:0.25 D6:0.25 G6:0.25 D6:0.25 B5:0.25 G6:2' }, { inst: 'bass', vol: 0.24, notes: 'G2:1.5 C3:0.75 D3:0.75 G2:3.5' }, { inst: 'kick', vol: 0.26, notes: 'C2:1.5 C2:0.75 C2:0.75 C2:3.5' }] },
+  heart: { bpm: 120, tracks: [{ inst: 'flute', vol: 0.24, notes: 'D5:0.5 G5:0.5 B5:0.5 D6:3' }, { inst: 'flute', vol: 0.13, notes: 'B4:0.5 D5:0.5 G5:0.5 B5:3' }, { inst: 'pad', vol: 0.15, notes: 'G3+B3+D4:1.5 G3+B3+D4+G4:3' }, { inst: 'mallet', vol: 0.15, notes: '-:1.5 G5:0.25 B5:0.25 D6:0.25 G6:2.25' }, { inst: 'bass', vol: 0.2, notes: 'G2:4.5' }] },
+  secret: { bpm: 168, tracks: [{ inst: 'mallet', vol: 0.24, notes: 'D5:0.5 A5:0.5 F#5:0.5 B5:0.5 A5:0.5 D6:0.5 C#6:0.5 E6:0.5 F#6:3' }, { inst: 'flute', vol: 0.14, notes: '-:2 F#5:0.5 A5:0.5 A5:0.5 C#6:0.5 D6:3' }, { inst: 'pad', vol: 0.13, notes: 'D3+A3:2 G3+B3:2 D3+F#3+A3+D4:3' }, { inst: 'bass', vol: 0.2, notes: 'D2:2 G2:2 D2:3' }] },
   small: { bpm: 150, tracks: [{ inst: 'mallet', vol: 0.26, notes: 'D5:0.25 G5:0.25 B5:0.25 D6:1' }] },
   boss: { bpm: 100, tracks: [{ inst: 'pad', vol: 0.2, notes: 'D2+Ab2:2 Eb2+A2:2.5' }, { inst: 'kick', vol: 0.3, notes: 'C2:2 C2:0.5 C2:2' }] },
   win: { bpm: 126, tracks: [{ inst: 'flute', vol: 0.25, notes: 'D5:0.5 D5:0.25 D5:0.25 G5:1 B5:0.5 A5:0.5 G5:0.5 A5:0.5 B5:0.5 D6:3' }, { inst: 'pluck', vol: 0.2, notes: 'G3:0.5 B3:0.5 D4:1 E4:1 C4:1 D4:0.5 F#4:0.5 G3+B3+D4+G4:3' }, { inst: 'bass', vol: 0.24, notes: 'G2:2 E2:1 C2:1 D2:1 G2:3' }] },
@@ -100,6 +104,8 @@ export function makeSfx(a) {
     talkHigh: () => { t({ f: 700 + Math.random() * 300, d: 0.035, type: 'square', vol: 0.035 }); },
     next: () => { t({ f: 900, f2: 1250, d: 0.07, vol: 0.1 }); },
     menu: () => { t({ f: 640, d: 0.05, type: 'triangle', vol: 0.1 }); },
+    shine: () => { for (let k = 0; k < 6; k++) t({ f: 1320 * Math.pow(1.19, k), d: 0.45, vol: 0.045, at: k * 0.035 }); n({ d: 0.7, f: 3500, f2: 9000, q: 1, vol: 0.1 }); },
+    rattle: () => { for (let k = 0; k < 3; k++) { n({ d: 0.04, f: 900, q: 3, vol: 0.26, at: k * 0.05 }); t({ f: 170, d: 0.05, type: 'square', vol: 0.06, at: k * 0.05 }); } },
     open: () => { t({ f: 200, f2: 420, d: 0.3, type: 'triangle', vol: 0.2 }); n({ d: 0.25, f: 600, f2: 1800, q: 1, vol: 0.14 }); },
     bell: () => { for (const [f, v] of [[1320, 0.16], [1980, 0.08], [2640, 0.05]]) t({ f, d: 1.2, vol: v }); },
     gate: () => { n({ d: 0.8, f: 180, f2: 90, q: 0.6, vol: 0.5 }); t({ f: 70, f2: 45, d: 0.8, type: 'sawtooth', vol: 0.16 }); },

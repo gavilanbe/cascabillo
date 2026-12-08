@@ -9,15 +9,18 @@ const PI = Math.PI;
 class Enemy {
   constructor(s) { Object.assign(this, { x: s.x, y: s.y, z: s.z, yaw: Math.random() * TAU, enemy: true, hittable: true, flash: 0, stun: 0, kx: 0, kz: 0, t: 0, st: 'idle', home: { x: s.x, z: s.z } }); }
   base(g, dt) {
-    this.t += dt; this.flash = Math.max(0, this.flash - dt * 5); this.stun = Math.max(0, this.stun - dt);
+    this.t += dt; this.flash = Math.max(0, this.flash - dt * 5); this.stun = Math.max(0, this.stun - dt); this.stag = Math.max(0, (this.stag || 0) - dt); this.air = Math.max(0, (this.air || 0) - dt * 3.4);
     if (this.kx || this.kz) { g.world.move(this, this.kx * dt, this.kz * dt, this.r * 0.8, { noDrop: !this.fly, noWater: !this.fly }); const d = Math.exp(-7 * dt); this.kx *= d; this.kz *= d; if (Math.abs(this.kx) + Math.abs(this.kz) < 0.1) this.kx = this.kz = 0; }
     const p = g.player; this.pd = Math.hypot(p.x - this.x, p.z - this.z); this.pa = Math.atan2(p.x - this.x, p.z - this.z);
   }
   onHit(g, dmg, fx, fz, kb, src) {
     this.hp -= dmg; this.flash = 1; const a = Math.atan2(this.x - fx, this.z - fz); this.kx = Math.sin(a) * kb; this.kz = Math.cos(a) * kb;
     if (src === 'samara') this.stun = Math.max(this.stun, 1.6);
-    g.sfx('hit'); g.hitstop(src ? 0.03 : 0.06);
-    g.fx.burst('spark', this.x, this.y + (this.hitY || 0.5), this.z, 7, { speed: 4, up: 2.5, col: [1, 0.95, 0.6], size: 0.2, life: 0.28, grav: 3 });
+    const kill = this.hp <= 0, hy = this.y + (this.hitY || 0.5); this.stag = 0.3; this.air = 1;
+    g.sfx('hit'); g.hitstop(kill ? 0.11 : src ? 0.03 : 0.055); g.cam.punch(Math.sin(a), Math.cos(a), kill ? 0.3 : 0.1);
+    // el golpe se lee: destello en el punto de contacto y chispas que salen en la dirección del tajo
+    g.fx.add('spark', { x: this.x - Math.sin(a) * this.r * 0.5, y: hy, z: this.z - Math.cos(a) * this.r * 0.5, size: kill ? 1.5 : 1.05, life: 0.13, r: 1, g: 0.97, b: 0.8, spin: 8, rot: Math.random() * 6 });
+    for (let k = 0; k < 9; k++) { const b = a + (Math.random() - 0.5) * 1.3, sp = 4 + Math.random() * 6; g.fx.add('spark', { x: this.x, y: hy, z: this.z, vx: Math.sin(b) * sp, vz: Math.cos(b) * sp, vy: 1 + Math.random() * 3.5, grav: 9, drag: 2, size: 0.12 + Math.random() * 0.12, life: 0.22 + Math.random() * 0.18, r: 1, g: 0.92, b: 0.55 }); }
     if (this.hp <= 0) this.die(g); else this.hurtReact && this.hurtReact(g);
     return true;
   }
@@ -46,7 +49,7 @@ export class Weevil extends Enemy {
   hurtReact() { if (this.st === 'wind' || this.st === 'charge') { this.st = 'rest'; this.t = 0; } }
   update(g, dt) {
     this.base(g, dt); const w = g.world, p = g.player; this.y = damp(this.y, w.hAt(this.x, this.z), 14, dt);
-    if (this.stun > 0) return;
+    if (this.stun > 0 || this.stag > 0) return;
     const go = (ang, sp) => { this.yaw = angDamp(this.yaw, ang, 6, dt); const hit = w.move(this, Math.sin(this.yaw) * sp * dt, Math.cos(this.yaw) * sp * dt, this.r, { noDrop: true, noWater: true }); this.walkT += sp * dt * 5; return hit; };
     if (this.st === 'idle') {
       this.wait -= dt;
@@ -56,7 +59,7 @@ export class Weevil extends Enemy {
     } else if (this.st === 'chase') {
       go(this.pa, 2.9);
       if (this.pd > 14 || p.busy) { this.st = 'idle'; this.t = 0; }
-      else if (this.pd < 4.2 && this.t > 0.5 && Math.abs(angDiff(this.yaw, this.pa)) < 0.5) { this.st = 'wind'; this.t = 0; g.sfx('windup'); }
+      else if (this.pd < 4.2 && this.t > 0.5 && Math.abs(angDiff(this.yaw, this.pa)) < 0.5) { this.st = 'wind'; this.t = 0; g.sfx('windup'); g.fx.add('spark', { x: this.x + Math.sin(this.yaw) * 0.6 * this.sc, y: this.y + 0.62 * this.sc, z: this.z + Math.cos(this.yaw) * 0.6 * this.sc, size: 0.75, life: 0.28, r: 1, g: 0.85, b: 0.3, spin: 7 }); }
     } else if (this.st === 'wind') {
       this.yaw = angDamp(this.yaw, this.pa, 5, dt);
       if (this.t > 0.55) { this.st = 'charge'; this.t = 0; this.cyaw = this.yaw; g.sfx('charge'); }
@@ -84,6 +87,7 @@ export class Weevil extends Enemy {
     } else if (st === 'charge') { const k = smooth(0, 0.08, this.t); P.rx = 0.24; P.sz = 1 + 0.22 * k; P.sy = 1 - 0.1 * k; P.snout = -0.62; P.snoutY = 0; P.amp = 1; P.zb = 0.08; }
     else if (st === 'rest') { P.rx = 0.14; P.sy = 1 + Math.sin(T * 17) * 0.035; P.snout = 0.4 + Math.sin(T * 17) * 0.05; P.snoutY = 0; P.amp = 0; P.yb = -0.03; }
     if (this.stun > 0) { P.rz = Math.sin(T * 7) * 0.16; P.rx = 0.16; P.snout = 0.55; P.snoutY = Math.sin(T * 7) * 0.3; P.amp = 0.25; P.walk = T * 6; }
+    const ar = Math.sin(PI * (this.air || 0)); P.yb += ar * 0.3; P.rx -= ar * 0.45; P.curl = ar * 0.35;
     const hop = (this.hop || 0); P.yb += hop * 0.5 * Math.abs(Math.sin(this.t * 10)); P.snout -= hop * 0.6; P.sy *= 1 + q; P.sz *= 1 - q * 0.5;
     const ov = this.ov() || (this.small ? { tint: [1.15, 0.95, 0.8, 1] } : null);
     drawWeevil(g, M4.trs(this.x, this.y, this.z, this.yaw, 0, 0, s), P, ov);
@@ -98,6 +102,7 @@ export class Wasp extends Enemy {
     this.base(g, dt); const w = g.world, p = g.player; const ground = Math.max(w.hAt(this.x, this.z), w.waterAt(this.x, this.z));
     if (ground < 50) this.gy = damp(this.gy, ground, 4, dt);
     if (this.stun > 0) { this.y = damp(this.y, this.gy + 0.5, 4, dt); return; }
+    if (this.stag > 0) return;
     const active = this.pd < 11 && !p.busy;
     if (this.st === 'idle') {
       this.orb += dt * 1.1 * this.dir; let tx, tz;
@@ -106,7 +111,7 @@ export class Wasp extends Enemy {
       w.move(this, dx / d * sp * dt, dz / d * sp * dt, 0.3, { step: 3 });
       this.yaw = angDamp(this.yaw, active ? this.pa : Math.atan2(dx, dz), 6, dt);
       this.y = damp(this.y, this.gy + this.alt + Math.sin(g.time * 4 + this.orb) * 0.2, 4, dt);
-      if (active && this.cool < 0) { this.st = 'aim'; this.t = 0; g.sfx('buzz'); }
+      if (active && this.cool < 0) { this.st = 'aim'; this.t = 0; g.sfx('buzz'); g.fx.add('spark', { x: this.x, y: this.y + 0.25, z: this.z, size: 0.75, life: 0.28, r: 1, g: 0.85, b: 0.3, spin: 7 }); }
     } else if (this.st === 'aim') {
       this.yaw = angDamp(this.yaw, this.pa, 10, dt); this.y = damp(this.y, this.gy + this.alt + 0.9, 6, dt);
       if (this.t > 0.6) { this.st = 'dive'; this.t = 0; const dx = p.x - this.x, dz = p.z - this.z, dy = p.y + 0.5 - this.y, d = Math.hypot(dx, dy, dz) || 1; this.dvx = dx / d * 12; this.dvy = dy / d * 12; this.dvz = dz / d * 12; g.sfx('dive'); }

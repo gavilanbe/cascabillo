@@ -21,9 +21,12 @@ export class Player {
     const ground = w.hAt(this.x, this.z), wy = w.waterAt(this.x, this.z);
     const wasSwim = this.swim; this.swim = wy > ground + 0.3 && this.y < wy - 0.1;
     if (this.swim && !wasSwim) { g.sfx('splash'); g.fx.burst('soft', this.x, wy, this.z, 14, { speed: 2.4, up: 3.4, col: [0.8, 0.95, 1], size: 0.11, life: 0.5 }); g.ring(this.x, wy + 0.02, this.z, 1.6, [0.8, 1, 1]); }
-    if (this.frozen) { this.vx = this.vz = 0; this.speed = damp(this.speed, 0, 12, dt); this.settle(g, dt, ground, wy); return; }
+    if (this.frozen) { this.bufA = this.bufR = 0; this.vx = this.vz = 0; this.speed = damp(this.speed, 0, 12, dt); this.settle(g, dt, ground, wy); return; }
     if (this.state === 'dead') { this.settle(g, dt, ground, wy); return; }
 
+    // memoria de pulsaciones: lo que se pulsa un pelín antes de tiempo, cuenta
+    this.bufA = Math.max(0, (this.bufA || 0) - dt); this.bufR = Math.max(0, (this.bufR || 0) - dt); this.comboT = Math.max(0, (this.comboT || 0) - dt);
+    if (this.state !== 'idle') { if (inp.hit('attack')) this.bufA = 0.2; if (inp.hit('action')) this.bufR = 0.2; }
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), rx = -fz, rz = fx;
     let mx = rx * inp.x + fx * inp.y, mz = rz * inp.x + fz * inp.y; const mag = Math.min(1, Math.hypot(mx, mz));
     // fijar objetivo
@@ -37,17 +40,21 @@ export class Player {
       tvx = mx * sp; tvz = mz * sp;
       if (this.lock) faceLock(); else if (mag > 0.1) this.yaw = angDamp(this.yaw, Math.atan2(mx, mz), 13, dt);
       if (this.swim) { if (w.def.current) { tvx += w.def.current[0]; tvz += w.def.current[1]; } }
-      else if (inp.hit('attack') && s.flags.leaf) this.startAttack(g, 0);
+      else if ((inp.hit('attack') || this.bufA > 0) && s.flags.leaf) this.startAttack(g, this.comboT > 0 ? this.nextC : 0, mx, mz, mag);
       else if (inp.hit('action')) { if (g.near) g.near.interact(g); else this.startRoll(g, mx, mz, mag); }
+      else if (this.bufR > 0 && !g.near) this.startRoll(g, mx, mz, mag);
       else if (inp.held('guard')) { this.state = 'guard'; this.t = 0; g.sfx('guard'); }
       else if (inp.hit('item') && s.flags.samara && !g.samaraOut) g.throwSamara();
     } else if (this.state === 'attack') {
       const a = ATK[this.combo], f = this.t / a.d;
-      if (this.lock) faceLock(); else if (mag > 0.3 && this.t < 0.08) this.yaw = angDamp(this.yaw, Math.atan2(mx, mz), 20, dt);
-      const lunge = this.t < 0.16 ? (this.combo === 2 ? 3.5 : 5.5) : 0; tvx = Math.sin(this.yaw) * lunge; tvz = Math.cos(this.yaw) * lunge; acc = 30;
+      // imán: encara al enemigo que tiene delante y avanza lo justo para quedarse a un tajo
+      const aim = this.lock || (this.aim && !this.aim.dead ? this.aim : null);
+      if (aim) this.yaw = angDamp(this.yaw, Math.atan2(aim.x - this.x, aim.z - this.z), 20, dt); else if (mag > 0.3) this.yaw = angDamp(this.yaw, Math.atan2(mx, mz), this.t < 0.1 ? 20 : 4, dt);
+      let lunge = this.t < 0.16 ? (this.combo === 2 ? 3.5 : 5.5) : 0;
+      if (aim && this.t < 0.16) lunge = clamp((Math.hypot(aim.x - this.x, aim.z - this.z) - (1.0 + (aim.r || 0.5) * 0.8)) / 0.09, -3, 9); tvx = Math.sin(this.yaw) * lunge; tvz = Math.cos(this.yaw) * lunge; acc = 30;
       if (!this.didHit && this.t >= a.h0) { this.didHit = true; g.slash(this, a, this.combo); }
-      if (inp.hit('attack') && this.t > 0.08) this.queued = true;
-      if (this.t >= a.d) { if (this.queued && this.combo < 2) this.startAttack(g, this.combo + 1); else { this.state = 'idle'; this.twist = 0; } }
+      if (inp.hit('attack')) this.queued = true;
+      if (this.t >= a.d) { if (this.queued && this.combo < 2) this.startAttack(g, this.combo + 1, mx, mz, mag); else { this.state = 'idle'; this.twist = 0; this.comboT = 0.3; this.nextC = this.combo < 2 ? this.combo + 1 : 0; } }
       else if (this.t > a.d * 0.75 && inp.hit('action')) this.startRoll(g, mx, mz, mag);
     } else if (this.state === 'roll') {
       const sp = lerp(11, 5, clamp(this.t / 0.42, 0, 1)); tvx = Math.sin(this.rollYaw) * sp; tvz = Math.cos(this.rollYaw) * sp; acc = 40; this.yaw = this.rollYaw;
@@ -84,10 +91,18 @@ export class Player {
     } else if (this.y - ground > 0.12) this.onGround = false;
     this.squash = damp(this.squash || 0, 0, 10, dt);
   }
-  startAttack(g, n) { this.state = 'attack'; this.combo = n; this.t = 0; this.queued = false; this.didHit = false; g.sfx(n === 2 ? 'spin' : 'slash'); }
+  startAttack(g, n, mx = 0, mz = 0, mag = 0) {
+    this.state = 'attack'; this.combo = n; this.t = 0; this.queued = false; this.didHit = false; this.bufA = 0; this.comboT = 0; g.sfx(n === 2 ? 'spin' : 'slash');
+    this.aim = null; if (this.lock) return;
+    const want = mag > 0.3 ? Math.atan2(mx, mz) : this.yaw; let bs = 1e9;
+    for (const e of g.ents) {
+      if (!e.enemy || e.dead || !e.hittable || e.st === 'sleep') continue; const dx = e.x - this.x, dz = e.z - this.z, d = Math.hypot(dx, dz); if (d > 3.6 + (e.r || 0) || Math.abs(e.y - this.y) > 2.2) continue;
+      const da = Math.abs(angDiff(want, Math.atan2(dx, dz))); if (da > 1.15) continue; const sc = d + da * 1.5; if (sc < bs) { bs = sc; this.aim = e; }
+    }
+  }
   startRoll(g, mx, mz, mag) {
     if (this.swim || !this.onGround) return;
-    this.state = 'roll'; this.t = 0; this.rollYaw = mag > 0.2 ? Math.atan2(mx, mz) : this.yaw; this.twist = 0; g.sfx('roll');
+    this.state = 'roll'; this.t = 0; this.bufR = 0; this.rollYaw = mag > 0.2 ? Math.atan2(mx, mz) : this.yaw; this.twist = 0; g.sfx('roll');
   }
   // Devuelve 'block' si lo paró con el sombrero, true si dolió.
   hurt(g, dmg, fromX, fromZ, o = {}) {
@@ -100,7 +115,7 @@ export class Player {
     }
     g.save.hp = Math.max(0, g.save.hp - dmg); this.inv = 1.3; this.flash = 1; this.state = 'hurt'; this.t = 0; this.twist = 0;
     this.vx = -Math.sin(ang) * 8; this.vz = -Math.cos(ang) * 8; if (!this.swim) this.vy = 4; this.onGround = false;
-    g.cam.shake = 0.3; g.sfx('hurt'); g.hitstop(0.07); g.ui.heartShake = 1;
+    g.cam.shake = 0.3; g.cam.punch(-Math.sin(ang), -Math.cos(ang), 0.5); g.sfx('hurt'); g.hitstop(0.07); g.ui.heartShake = 1;
     g.fx.burst('leaf', this.x, this.y + 0.6, this.z, 6, { speed: 3, up: 3, col: [[0.8, 0.5, 0.2], [0.6, 0.4, 0.2]], size: 0.1, life: 0.7 });
     if (g.save.hp <= 0) g.die();
     return true;

@@ -19,7 +19,8 @@ const PI = Math.PI, SAVE_KEY = 'cascabillo.save.v1';
 const newSave = () => ({ hp: 6, maxHp: 6, dew: 0, flags: {}, zone: 'claro', spawn: 'start' });
 
 class Cam {
-  constructor() { this.yaw = PI; this.pitch = 0.42; this.dist = 6.4; this.d = 6.4; this.eye = [0, 5, 0]; this.target = [0, 0, 0]; this.shake = 0; this.cine = null; this.manual = 0; this.rec = null; this.fov = 0.9; this.ty = 0; }
+  constructor() { this.yaw = PI; this.pitch = 0.42; this.dist = 6.4; this.d = 6.4; this.eye = [0, 5, 0]; this.target = [0, 0, 0]; this.shake = 0; this.cine = null; this.manual = 0; this.rec = null; this.fov = 0.9; this.ty = 0; this.kx = 0; this.kz = 0; this.fovK = 0; this.lx = 0; this.lz = 0; }
+  punch(dx, dz, a) { this.kx += dx * a; this.kz += dz * a; this.fovK -= a * 0.07; }
   recenter(yaw) { this.rec = yaw; }
   snap(p, zc) { this.ty = p.y + 0.95; this.target = [p.x, this.ty, p.z]; this.d = this.dist = zc.dist; this.pitch = zc.pitch; }
   update(g, dt, aspect) {
@@ -32,7 +33,9 @@ class Cam {
       if (this.rec !== null) { this.yaw = angDamp(this.yaw, this.rec, 10, dt); if (Math.abs(angDiff(this.yaw, this.rec)) < 0.03) this.rec = null; }
       else if (p.lock) { const ly = Math.atan2(p.lock.x - p.x, p.lock.z - p.z); this.yaw = angDamp(this.yaw, ly, 3.2, dt); }
       else if (!this.manual && p.speed > 1.5 && p.state === 'idle') { const dd = angDiff(this.yaw, p.yaw); if (Math.abs(dd) < 2.3) this.yaw += dd * (1 - Math.exp(-0.75 * dt)); }
-      let tx = p.x, tz = p.z, extra = 0, ty = p.y + 0.95;
+      // mira un poco por delante de la bellota: se ve a dónde va, no sólo dónde está
+      const la = p.state === 'idle' && !p.lock && !p.frozen ? clamp(p.speed / 5.5, 0, 1) * 1.5 : 0; this.lx = damp(this.lx, Math.sin(p.yaw) * la, 2.2, dt); this.lz = damp(this.lz, Math.cos(p.yaw) * la, 2.2, dt);
+      let tx = p.x + this.lx, tz = p.z + this.lz, extra = 0, ty = p.y + 0.95;
       if (p.lock) { const k = 0.3; tx = lerp(p.x, p.lock.x, k); tz = lerp(p.z, p.lock.z, k); extra = clamp(Math.hypot(p.lock.x - p.x, p.lock.z - p.z) * 0.22, 0, 2.5) + (p.lock.boss ? 1.5 : 0); ty = lerp(ty, p.lock.y + 1, 0.2); }
       this.ty = damp(this.ty, ty, 7, dt);
       this.target[0] = damp(this.target[0], tx, 14, dt); this.target[1] = this.ty; this.target[2] = damp(this.target[2], tz, 14, dt);
@@ -46,7 +49,8 @@ class Cam {
     }
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const s = this.shake * this.shake * 2.2, e = [this.eye[0] + (Math.random() - 0.5) * s, this.eye[1] + (Math.random() - 0.5) * s, this.eye[2] + (Math.random() - 0.5) * s];
-    this.view = M4.lookAt(e, this.target); this.proj = M4.persp(this.fov, aspect, 0.15, 700); this.eyeS = e;
+    this.kx = damp(this.kx, 0, 9, dt); this.kz = damp(this.kz, 0, 9, dt); this.fovK = damp(this.fovK, 0, 7, dt); e[0] += this.kx; e[2] += this.kz;
+    this.view = M4.lookAt(e, [this.target[0] + this.kx * 0.7, this.target[1], this.target[2] + this.kz * 0.7]); this.proj = M4.persp(this.fov + this.fovK, aspect, 0.15, 700); this.eyeS = e;
   }
 }
 
@@ -85,7 +89,6 @@ export class Game {
   }
   slash(p, a, combo) {
     const yaw = p.yaw; let n = 0;
-    this.arcs.push({ p, y: 0.62, yaw, flip: combo === 1 ? -1 : 1, t: 0, d: combo === 2 ? 0.32 : 0.2, spin: combo === 2, sc: a.range / 1.6 });
     for (const e of this.ents) {
       if (!e.hittable || e.dead) continue; const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz);
       if (d > a.range + e.r * 0.8) continue;
@@ -93,7 +96,7 @@ export class Game {
       if (Math.abs(e.y + (e.hitY || 0.5) - (p.y + 0.6)) > 1.7) continue;
       if (e.onHit(this, a.dmg, p.x, p.z, a.kb)) n++;
     }
-    if (n) this.cam.shake = Math.max(this.cam.shake, combo === 2 ? 0.2 : 0.12);
+    if (n) { this.cam.shake = Math.max(this.cam.shake, combo === 2 ? 0.16 : 0.08); this.cam.punch(Math.sin(yaw), Math.cos(yaw), combo === 2 ? 0.34 : 0.2); }
   }
   throwSamara() { this.samaraOut = true; this.spawn(new Samara(this)); this.sfx('throw'); }
   die() {
@@ -133,7 +136,13 @@ export class Game {
     this.run((function* (g) {
       yield* tween(g, 0.35, (k) => { g.r.fadeC = [0, 0, 0]; g.r.fade = k; });
       g.loadZone(id, spawn); g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name); g.saveGame();
-      yield 0.1; yield* tween(g, 0.4, (k) => { g.r.fade = 1 - k; }); p.frozen = false;
+      // plano de llegada: empieza alto y abierto, enseñando el sitio, y baja hasta la espalda de la bellota
+      const c = g.cam, zc = g.world.def.cam, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), cp = Math.cos(zc.pitch), sp = Math.sin(zc.pitch), ty = p.y + 0.95;
+      const e1 = [p.x - sy * cp * zc.dist, ty + sp * zc.dist, p.z - cy * cp * zc.dist], t1 = [p.x, ty, p.z], e0 = [p.x - sy * zc.dist * 1.1, p.y + zc.dist * 1.75, p.z - cy * zc.dist * 1.1], t0 = [p.x + sy * 10, p.y + 1.2, p.z + cy * 10];
+      c.cine = { e: e0.slice(), t: t0.slice() }; g.ui.barsT = 0.6;
+      g.run((function* () { yield 0.1; yield* tween(g, 0.5, (k) => { g.r.fade = 1 - k; }); })());
+      yield 0.5; yield* tween(g, 1.7, (k) => { for (let i = 0; i < 3; i++) { c.cine.e[i] = lerp(e0[i], e1[i], k); c.cine.t[i] = lerp(t0[i], t1[i], k); } if (k > 0.6) g.ui.barsT = 0; });
+      c.snap(p, zc); c.lx = c.lz = 0; c.cine = null; p.frozen = false;
     })(this));
   }
   toTitle() {
@@ -236,6 +245,8 @@ export class Game {
       r.draw(G.hero.arc, m.arc, M4.trs(p.x, p.y + a.y, p.z, yaw, 0, a.flip * 0.12, a.sc * a.flip, 1, a.sc), { tint: [1, 0.86, 0.45, (1 - k) * 0.95] });
       if (a.spin) r.draw(G.hero.arc, m.arc, M4.trs(p.x, p.y + a.y, p.z, yaw + PI, 0, 0, a.sc, 1, a.sc), { tint: [1, 0.86, 0.45, (1 - k) * 0.7] });
     }
+    if (this.itemGlow) { const q = this.itemGlow, e = c.eye, yw = Math.atan2(e[0] - q.x, e[2] - q.z), pt = -Math.atan2(e[1] - q.y, Math.hypot(e[0] - q.x, e[2] - q.z)), k = q.k;
+      r.draw(G.burst, m.glowAdd, M4.trs(q.x, q.y, q.z, yw, pt, T * 0.5, 2.9 * k), { tint: [1, 0.8, 0.38, 0.42 * k] }); r.draw(G.burst, m.glowAdd, M4.trs(q.x, q.y, q.z, yw, pt, -T * 0.33 + 0.2, 2.0 * k), { tint: [1, 0.92, 0.62, 0.3 * k] }); }
     const L = this.player.lock; if (L && !L.dead) { const s = 0.9 + Math.sin(T * 8) * 0.1, y = L.y + (L.top || (L.hitY || 0.5) + 0.8) + 0.45; r.draw(G.quadXZ, m.ringFx, M4.trs(L.x, y, L.z, T * 2, 0, 0, 0.36 * s), { tint: [1, 0.9, 0.3, 1] }); r.draw(G.drop.dew, m.gold, M4.trs(L.x, y + 0.1 + Math.sin(T * 6) * 0.06, L.z, T * 3, PI, 0, 0.7)); }
     this.fx.draw(c);
     r.render({ view: c.view, proj: c.proj, eye: c.eyeS });

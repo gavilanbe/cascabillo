@@ -15,6 +15,7 @@ const RX90 = M4.trs(0, 0, 0, 0, PI / 2, 0);
 const ellZ = (rx, ry, rz, n = 6, sides = 8, color = litc, uRep = 1) => new MB().add(new MB().lathe(sph(1, 1, n), sides, { color: (x, y, z, t, a, nx, ny, nz) => color(x, -z, y, t, a, nx, -nz, ny), uRep }), M4.mul(M4.trs(0, 0, 0, 0, 0, 0, rx, ry, rz), RX90));
 const oq = (t) => 1 - (1 - t) * (1 - t), oc = (t) => 1 - Math.pow(1 - t, 3);
 const bounce = (t) => { const n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; };
+const swingQ = (f) => (f < 0.12 ? -0.12 * oq(f / 0.12) : f < 0.5 ? lerp(-0.12, 1.06, oc((f - 0.12) / 0.38)) : lerp(1.06, 1, smooth(0.5, 1, f)));
 const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
@@ -82,7 +83,42 @@ export function heroParts2() {
   P.ribbon = new MB().quad([[-1, 0, 0], [1, 0, 0], [1, 1, 0], [-1, 1, 0]], uv, [B0, B1, B1, B0], [0, 0, 1]);
   P.ribbonTip = new MB().quad([[-1, 0, 0], [1, 0, 0], [1, 0.45, 0], [-1, 0.45, 0]], uv, [B0, B1, WH, WH], [0, 0, 1])
     .triP([[-1, 0.45, 0], [0, 0.45, 0], [-0.75, 1.1, 0]], uv, [BK, BK, BK], [0, 0, 1]).triP([[0, 0.45, 0], [1, 0.45, 0], [0.75, 1.1, 0]], uv, [BK, BK, BK], [0, 0, 1]);
+  // La Marcescente: hoja de roble con cuatro lóbulos por lado, sección en V con el nervio
+  // alzado, punta que se riza, y un mango de verdad: peciolo liado con hilo azul, gavilanes y pomo.
+  const bl = new MB(), N = 24, len = 1.04;
+  const halfW = (t) => 0.028 + 0.215 * Math.pow(Math.sin(PI * clamp(t * 0.93 + 0.05, 0, 1)), 0.6) * (0.6 + 0.4 * Math.pow(Math.abs(Math.cos(t * PI * 4.2 + 0.3)), 0.8));
+  for (let k = 0; k <= N; k++) {
+    const t = k / N, y = 0.17 + t * len, w = halfW(t), zm = 0.1 * Math.sin(PI * t) - 0.09 * t * t * t, tw = 0.05 * Math.sin(t * PI * 1.3);
+    for (let j = 0; j < 5; j++) { const q = (j - 2) / 2, x = q * w, z = zm - Math.abs(q) * w * 0.42 + q * tw - (1 - Math.abs(q)) * 0.0, c = j === 2 ? shade(0.9) : shade(Math.abs(q) > 0.9 ? 0.36 + 0.3 * t : 0.6 + 0.15 * t); bl.v(x, y, z, 0.5 + q * 0.5, 1 - t, q * 0.4, 0, 0.9, c); }
+    if (k) { const a = (k - 1) * 5; for (let j = 0; j < 4; j++) bl.quadI(a + j, a + j + 1, a + j + 6, a + j + 5); }
+  }
+  P.blade = bl;
+  const hilt = new MB(), WOOD = (t, nx, ny) => { const k = 0.8 + 0.3 * ny; return [0.42 * k, 0.26 * k, 0.12 * k, 1]; }, GLD = (t, nx, ny) => { const k = 0.8 + 0.3 * ny; return [0.95 * k, 0.68 * k, 0.2 * k, 1]; };
+  tube(hilt, [[0, -0.1, 0], [0, 0.06, 0.004], [0, 0.2, 0.012]], (t) => lerp(0.03, 0.026, t), 6, { color: WOOD });
+  for (let k = 0; k < 4; k++) { const r = []; for (let q = 0; q <= 8; q++) { const a = q / 8 * TAU; r.push([Math.cos(a) * 0.034, -0.06 + k * 0.045 + q * 0.004, Math.sin(a) * 0.034]); } tube(hilt, r, 0.012, 3, { color: (t, nx, ny) => { const g = 0.8 + 0.3 * ny; return [0.2 * g, 0.5 * g, 0.95 * g, 1]; } }); }
+  for (const sd of [-1, 1]) tube(hilt, [[0, 0.17, 0.01], [sd * 0.1, 0.215, 0.02], [sd * 0.17, 0.25, 0.01], [sd * 0.2, 0.31, -0.01]], (t) => lerp(0.032, 0.006, t), 5, { color: GLD });
+  hilt.add(ell(0.05, 0.04, 0.05, 4, 7, pc(0.95, 0.68, 0.2)), M4.trs(0, -0.12, 0));
+  hilt.add(ell(0.03, 0.03, 0.03, 3, 6, pc(0.95, 0.68, 0.2)), M4.trs(0, 0.185, 0.03));
+  P.hilt = hilt;
   return P;
+}
+// La sámara doble del arce: dos semillas y dos alas en V, un bumerán que ya existía.
+export function samaraParts2() {
+  const seed = new MB(), wing = new MB();
+  for (const sd of [-1, 1]) {
+    seed.add(ellZ(0.085, 0.07, 0.115, 5, 7, litc), M4.trs(sd * 0.075, 0, 0.03, sd * 0.35));
+    const N = 9, base = wing.count;
+    for (let k = 0; k <= N; k++) {
+      const t = k / N, cx = sd * (0.1 + t * 0.62), cz = -0.02 - t * 0.34 - 0.1 * t * t, w = 0.035 + 0.17 * Math.pow(Math.sin(PI * clamp(t * 0.8 + 0.12, 0, 1)), 0.8), y = 0.02 + 0.07 * Math.sin(PI * t * 0.9);
+      const st = k % 2 ? 0.93 : 0.8;
+      wing.v(cx + sd * 0.03, y + 0.012, cz + w * 0.45, 0, t, 0, 1, 0, [0.5, 0.33, 0.13, 1]);
+      wing.v(cx, y, cz - w * 0.1, 0.5, t, 0, 1, 0, [0.98 * st, 0.84 * st, 0.5 * st, 1]);
+      wing.v(cx - sd * 0.05, y - 0.012, cz - w * 0.75, 1, t, 0, 1, 0, [1, 0.93, 0.68, 1]);
+      if (k) { const a = base + (k - 1) * 3; wing.quadI(a, a + 1, a + 4, a + 3); wing.quadI(a + 1, a + 2, a + 5, a + 4); }
+    }
+  }
+  tube(seed, [[0, 0.02, 0.08], [0, 0.05, 0.2]], (t) => lerp(0.02, 0.012, t), 4);
+  return { seed, wing };
 }
 
 const SH = [0.31, 0.43, 0], HIP = [0.12, 0.24, 0];
@@ -137,7 +173,7 @@ export class HeroRig {
     if (st === 'attack') {
       if (p.combo < 2) {
         const f = clamp(p.t / 0.3, 0, 1), dir = p.combo === 0 ? 1 : -1;
-        const q = f < 0.12 ? -0.12 * oq(f / 0.12) : f < 0.5 ? lerp(-0.12, 1.06, oc((f - 0.12) / 0.38)) : lerp(1.06, 1, smooth(0.5, 1, f)), qc = clamp(q, 0, 1), arc = Math.sin(PI * qc);
+        const q = swingQ(f), qc = clamp(q, 0, 1), arc = Math.sin(PI * qc);
         const th = dir * lerp(1.9, -1.7, q), thB = dir * lerp(1.9, -1.7, q - 0.22 * arc);
         twist = th * 0.32; hARoot = true; hA = [Math.sin(th) * 0.48, 0.54 - 0.12 * qc, Math.cos(th) * 0.48 + 0.05];
         bdRoot = true; bd = [Math.sin(thB), 0.12 - 0.2 * qc, Math.cos(thB)]; bn = [0, 1, 0];
@@ -177,7 +213,8 @@ export class HeroRig {
     }
     if (p.pose === 'lie') { side = 1.5; eye = 0.08; hA = [0.44, 0.34, 0.1]; hB = [-0.44, 0.3, 0.1]; feetBody = true; fA = [0.12, 0.03, 0.06]; fB = [-0.12, 0.03, -0.02]; lean = 0; sy = 1 + Math.sin(T * 1.6) * 0.03; lookX = 0; }
     else if (p.pose === 'wake') { const k = p.poseT || 0, up = Math.sin(PI * smooth(0.55, 1, k)); side = lerp(1.5, 0, smooth(0, 0.7, k)); eye = k > 0.6 ? 1 : 0.08; sy += 0.1 * up; hA = [0.4, 0.3 + 0.5 * up, 0.03]; hB = [-0.4, 0.3 + 0.5 * up, 0.03]; mouth = 0.6 * up; lean = 0; lookX = 0; }
-    else if (p.pose === 'get') { hA = [0.2, 1.04, 0.05]; hB = [-0.2, 1.04, 0.05]; bd = [0, 1, 0]; bn = [0, 0, 1]; lean = -0.1; eye = 1.15; browY = 0.035; mouth = 0.85; yb = 0.03 + Math.abs(Math.sin(T * 5)) * 0.02; fpA = fpB = 0.5; lookX = 0; lookY = 0.6; }
+    else if (p.pose === 'get') { if (p.holdItem) { hA = [0.5, 1.14, 0.08]; hB = [-0.5, 1.14, 0.08]; bd = [0.5, -0.3, -0.8]; } else { hA = [0.46, 1.12, 0.12]; hB = [-0.37, 0.36, 0.14]; bd = [0.06, 1, 0.02]; bn = [0, 0, 1]; twist = -0.25; } lean = -0.1; eye = 1.15; browY = 0.035; mouth = 0.85; yb = 0.03 + Math.abs(Math.sin(T * 5)) * 0.02; fpA = fpB = 0.5; lookX = 0; lookY = 0.6; }
+    else if (p.pose === 'prep') { sy -= 0.16; hA = [0.2, 0.3, 0.3]; hB = [-0.2, 0.3, 0.3]; lean = 0.15; eye = 1.1; browY = 0.03; mouth = 0.3; lookX = 0; lookY = -0.5; bd = [0.3, 0.5, 0.6]; }
     else if (p.pose === 'look') { lean = -0.28; lookY = 1; lookX = 0; mouth = 0.35; browY = 0.025; hA = [0.44, 0.34, -0.05]; hB = [-0.44, 0.34, -0.05]; }
     else if (p.pose === 'held') { const a = T * 9; hA = [0.3, 0.98, 0]; hB = [-0.3, 0.98, 0]; feetBody = true; fA = [0.12, 0.05 + 0.05 * Math.sin(a), 0.1 * Math.sin(a)]; fB = [-0.12, 0.05 - 0.05 * Math.sin(a), -0.1 * Math.sin(a)]; eye = 1.2; mouth = 0.9; browY = 0.035; lookX = 0; lean = 0; }
     if (p.blink < 0) eye = Math.min(eye, 0.08);
@@ -207,27 +244,54 @@ export class HeroRig {
       DB(H.brow, m.plain, M4.trs(sd * 0.125 + lx * 0.5, 0.695 + browY - (1 - Math.min(eS, 1)) * 0.07, 0.33, sd * 0.36, 0, sd * this.fBrow));
     }
     if (this.fMouth > 0.08) DB(H.mouthO, m.plain, M4.trs(0, 0.405, 0.318, 0, 0.1, 0, 0.7 + 0.3 * this.fMouth, this.fMouth, 1)); else DB(H.smile, m.plain, M4.trs(0, 0.395, 0.322));
-    // piernas y brazos por cinemática inversa
-    const pf = bdir([0, 0, 1]);
-    const leg = (sd, f, pitch) => {
-      const hip = bp([sd * HIP[0], HIP[1], 0]), t = feetBody ? bp(f) : f, kn = ik(hip, t, 0.115, 0.115, feetBody ? pf : [sd * 0.15, 0, 1]);
-      DR(H.seg, m.twig, aim(hip, kn, 0.036)); DR(H.seg, m.twig, aim(kn, t, 0.032));
-      DR(H.foot, m.twig, feetBody ? M4.mul(Bm, M4.trs(f[0], f[1], f[2], sd * 0.2, pitch, 0, 1 / sxz, 1 / sy, 1 / sxz)) : M4.trs(t[0], t[1], t[2], twist * 0.5 + sd * 0.22, pitch, 0));
+    // objetivos suavizados: ninguna pose salta a la siguiente, se funde
+    const tg = { hA: hARoot ? hA : bp(hA), hB: bp(hB), fA: feetBody ? bp(fA) : fA, fB: feetBody ? bp(fB) : fB, bd: nrm(bdRoot ? bd : bdir(bd)), bn: bdRoot ? bn : nrm(bdir(bn)) };
+    const rate = st === 'attack' ? 60 : st === 'roll' ? 80 : 28, kS = dt > 0 ? 1 - Math.exp(-rate * dt) : 0, S = this.sm || (this.sm = tg);
+    for (const key in tg) for (let i = 0; i < 3; i++) S[key][i] += (tg[key][i] - S[key][i]) * kS;
+    const pf = bdir([0, 0, 1]), fPit = feetBody ? lean + rollA : 0;
+    const leg = (sd, t, pitch) => {
+      const hip = bp([sd * HIP[0], HIP[1], 0]), kn = ik(hip, t, 0.115, 0.115, feetBody ? pf : [sd * 0.15, 0, 1]);
+      DR(H.seg, m.twig, aim(hip, kn, 0.036)); DR(H.seg, m.twig, aim(kn, t, 0.032)); DR(H.foot, m.twig, M4.trs(t[0], t[1], t[2], twist * 0.5 + sd * 0.22, pitch + fPit, 0));
     };
-    leg(1, fA, fpA); leg(-1, fB, fpB);
-    const arm = (sd, h, root) => {
-      const sh = bp([sd * SH[0], SH[1], 0]), t = root ? h : bp(h), el = ik(sh, t, 0.13, 0.13, bdir([sd * 0.5, -0.5, -0.7]));
+    leg(1, S.fA, fpA); leg(-1, S.fB, fpB);
+    const arm = (sd, t) => {
+      const sh = bp([sd * SH[0], SH[1], 0]), el = ik(sh, t, 0.13, 0.13, bdir([sd * 0.5, -0.5, -0.7]));
       DR(H.seg, m.twig, aim(sh, el, 0.034)); DR(H.seg, m.twig, aim(el, t, 0.03)); DR(H.hand, m.twig, M4.trs(t[0], t[1], t[2], twist, 0, 0, 0.078 * sd, 0.078, 0.078));
-      return t;
     };
-    const handA = arm(1, hA, hARoot); arm(-1, hB, false);
+    arm(1, S.hA); arm(-1, S.hB);
     if (leaf) {
-      const d = nrm(bdRoot ? bd : bdir(bd)), n = bdRoot ? bn : nrm(bdir(bn));
-      DR(H.blade, m.blade, aim(handA, [handA[0] + d[0] * bladeS, handA[1] + d[1] * bladeS, handA[2] + d[2] * bladeS], bladeS, n));
+      const d = nrm(S.bd), h = S.hA;
+      const Bl = aim(h, [h[0] + d[0] * bladeS, h[1] + d[1] * bladeS, h[2] + d[2] * bladeS], bladeS, S.bn);
+      DR(H.blade, m.blade, Bl); DR(H.hilt, m.plainLit, Bl);
+      if (vis) r.draw(H.blade, m.bladeGlow, M4.mul(Rw, Bl), { tint: [1, 0.72, 0.28, (st === 'attack' ? 0.5 : 0.16 + 0.08 * Math.sin(T * 3)) * bladeS] });
+      if (vis) this.trail(p, g, Rw);
     }
     this.scarf(p, g, W, dt, vis, ov);
-    if (p.holdItem) p.holdItem(g, M4.mul(Rw, M4.trs(0, 1.8 + Math.sin(T * 3) * 0.05, 0, T * 2, 0, 0)));
+    if (p.holdItem) p.holdItem(g, M4.mul(Rw, M4.trs(0, 1.8 + Math.sin(T * 3) * 0.05, 0, T * 2, 0, 0, p.holdK ?? 1)));
     g.shadow(p.x, p.z, 0.44, p.swim ? null : undefined);
+  }
+  // Estela de la hoja: una cinta que recorre exactamente el camino del filo.
+  trail(p, g, Rw) {
+    if (p.state !== 'attack') return; const N = 10, two = p.combo < 2, f = clamp(p.t / (two ? 0.3 : 0.52), 0, 1), fade = two ? 1 - smooth(0.42, 0.8, f) : 1 - smooth(0.7, 0.95, f); if (fade <= 0.01) return;
+    const P = [];
+    for (let i = 0; i <= N; i++) {
+      const fi = f - i * (two ? 0.03 : 0.028); if (fi < (two ? 0.12 : 0.15)) break; let h, d;
+      if (two) { const dir = p.combo === 0 ? 1 : -1, q = swingQ(fi), qc = clamp(q, 0, 1), th = dir * lerp(1.9, -1.7, q), thB = dir * lerp(1.9, -1.7, q - 0.22 * Math.sin(PI * qc)); h = [Math.sin(th) * 0.48, 0.54 - 0.12 * qc, Math.cos(th) * 0.48 + 0.05]; d = nrm([Math.sin(thB), 0.12 - 0.2 * qc, Math.cos(thB)]); }
+      else { const k1 = clamp((fi - 0.15) / 0.6, 0, 1), tw = lerp(0.7, -TAU, oc(k1)); h = [0.52 * Math.cos(tw), 0.5 + 0.3 * Math.sin(PI * k1), -0.52 * Math.sin(tw)]; d = nrm([Math.cos(tw), 0.08, -Math.sin(tw)]); }
+      P.push([h, d]);
+    }
+    if (P.length < 2) return;
+    const D = this.td || (this.td = { p: new Float32Array((N + 1) * 6), u: new Float32Array((N + 1) * 4), n: new Float32Array((N + 1) * 6), c: new Uint8Array((N + 1) * 8), i: new Uint16Array(N * 6) });
+    for (let i = 0; i < P.length; i++) {
+      const [h, d] = P[i], a = Math.pow(1 - i / N, 1.4) * fade * 255, o = i * 6;
+      D.p[o] = h[0] + d[0] * 1.16; D.p[o + 1] = h[1] + d[1] * 1.16; D.p[o + 2] = h[2] + d[2] * 1.16; D.p[o + 3] = h[0] + d[0] * 0.28; D.p[o + 4] = h[1] + d[1] * 0.28; D.p[o + 5] = h[2] + d[2] * 0.28;
+      D.u[i * 4] = 0.45; D.u[i * 4 + 1] = 0; D.u[i * 4 + 2] = 0.45; D.u[i * 4 + 3] = 0.92; D.n[o + 1] = 1; D.n[o + 4] = 1;
+      for (let q = 0; q < 2; q++) { D.c[i * 8 + q * 4] = 255; D.c[i * 8 + q * 4 + 1] = 255; D.c[i * 8 + q * 4 + 2] = 255; D.c[i * 8 + q * 4 + 3] = a; }
+      if (i) { const b = (i - 1) * 2, e = (i - 1) * 6; D.i[e] = b; D.i[e + 1] = b + 2; D.i[e + 2] = b + 3; D.i[e + 3] = b; D.i[e + 4] = b + 3; D.i[e + 5] = b + 1; }
+    }
+    if (!this.tm) this.tm = g.r.mesh(D, true);
+    g.r.updateMesh(this.tm, D, (P.length - 1) * 6);
+    g.r.draw(this.tm, g.mats.arc, Rw, { tint: [1, 0.88, 0.5, 1] });
   }
   // El pañuelo: una cadena de puntos en el mundo que cuelga del nudo y lo persigue.
   scarf(p, g, W, dt, vis, ov) {
@@ -417,4 +481,12 @@ export function drawShroom(g, e) {
     r.draw(S.arm, m.shroomStem, M4.mul(b, M4.trs(sd * 0.36, 0.5, 0.06, 0, 0, wave * sd, sd, 1, 1)));
   }
   g.shadow(e.x, e.z, 0.9 * (1 - y * 1.2));
+}
+
+// Sol de rayos (plano XY) para cuando se consigue algo.
+export function burstMesh() {
+  const b = new MB(), N = 14, C1 = [1, 1, 1, 0.9], C0 = [1, 1, 1, 0];
+  for (let k = 0; k < N; k++) { const a = (k / N) * TAU, da = 0.1, R = k % 2 ? 0.62 : 1; b.triP([[Math.cos(a - da) * 0.1, Math.sin(a - da) * 0.1, 0], [Math.cos(a + da) * 0.1, Math.sin(a + da) * 0.1, 0], [Math.cos(a) * R, Math.sin(a) * R, 0]], [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], [C1, C1, C0], [0, 0, 1]); }
+  const C2 = [1, 1, 1, 0.45]; b.quad([[-0.45, -0.45, 0], [0.45, -0.45, 0], [0.45, 0.45, 0], [-0.45, 0.45, 0]], [[0, 0], [1, 0], [1, 1], [0, 1]], [C2, C2, C2, C2], [0, 0, 1]);
+  return b;
 }

@@ -204,14 +204,16 @@ export function makeTextures(r) {
   });
   mk('twig', S, S, (u, v) => mix3(hex(0x6a4a26), hex(0x3d2912), fbm(u, v, 221, 8, 3, 2)));
   // La Marcescente: hoja de roble seca, cobre y oro, con nervios.
-  mk('blade', S, S, (u, v) => {
+  mk('blade', 128, 128, (u, v) => {
     const x = Math.abs(u - 0.5), n = fbm(u, v, 231, 5, 5, 3);
-    let c = mix3(hex(0xb8641e), hex(0xf2c04a), smooth(0.9, 0.1, v) * 0.7 + n * 0.3);
-    const vein = Math.abs(((v * 6 - x * 5) % 1 + 1) % 1 - 0.5) < 0.07 ? 1 : 0;
-    c = mix3(c, hex(0x7a3a10), vein * 0.45);
-    c = mix3(c, hex(0xfff2b8), smooth(0.05, 0.0, x) * 0.9);
-    return mix3(c, hex(0x8a3f14), smooth(0.36, 0.5, x) * 0.5);
-  });
+    let c = mix3(hex(0xa9500f), hex(0xffd35a), clamp(smooth(1, 0.05, v) * 0.75 + n * 0.3, 0, 1));
+    const vd = Math.abs(((v * 7 - x * 6.5) % 1 + 1) % 1 - 0.5);
+    c = mix3(c, hex(0x6e300a), smooth(0.09, 0.03, vd) * 0.6 * smooth(0.02, 0.1, x));
+    c = mix3(c, hex(0xffe9a0), smooth(0.2, 0.09, vd) * 0.18);
+    c = mix3(c, hex(0xfff6c8), smooth(0.06, 0.0, x));
+    c = mix3(c, hex(0x8a3a0c), smooth(0.34, 0.5, x) * 0.55);
+    return mix3(c, hex(0xfff0a8), smooth(0.47, 0.5, x) * 0.5);
+  }, { smooth: true });
   mk('weevil', S, S, (u, v) => {
     const st = Math.abs(Math.sin(u * TAU * 5)), n = fbm(u, v, 241, 8, 8, 3);
     let c = mix3(hex(0x3a2c22), hex(0x8a6a48), st * 0.5 + n * 0.5);

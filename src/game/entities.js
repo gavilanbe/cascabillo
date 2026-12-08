@@ -1,6 +1,6 @@
 // Objetos del mundo: hierba, zarzas, rocío, nueces-cofre, vecinos, campanilla, verja, proyectiles.
 import { M4, TAU, clamp, lerp, damp, angDamp, smooth } from '../engine/math.js';
-import { drawSnail, drawShroom } from './chars.js';
+import { drawSnail, drawShroom, Spring } from './chars.js';
 
 const PI = Math.PI;
 const LEAFCOL = [[0.45, 0.62, 0.22], [0.62, 0.72, 0.3], [0.3, 0.48, 0.18]];
@@ -71,14 +71,17 @@ export class Chest {
     this.opened = !!g.save.flags['chest_' + id]; if (this.opened) this.open = 1;
     g.world.solids.push({ x: s.x, z: s.z, r: 0.7, ent: this });
   }
-  get canInteract() { return !this.opened; }
-  interact(g) { if (this.opened) return; this.opened = true; g.save.flags['chest_' + this.id] = 1; g.story.openChest(g, this); }
-  update(g, dt) { if (this.opened) this.open = damp(this.open, 1, 5, dt); }
+  get canInteract() { return !this.opened && !this.busy; }
+  interact(g) { if (this.opened || this.busy) return; this.busy = true; g.save.flags['chest_' + this.id] = 1; g.story.openChest(g, this); }
+  update(g, dt) { if (!this.lidS) { this.lidS = new Spring(70, 6); this.lidS.x = this.open; } this.open = clamp(this.lidS.step(this.opened ? 1 : 0, dt), -0.05, 1.3); this.glow = damp(this.glow || 0, this.glowT || 0, 5, dt); }
   draw(g) {
-    const W = g.G.walnut, m = g.mats, base = M4.trs(this.x, this.y, this.z, this.yaw, 0, 0, 1.25);
+    const W = g.G.walnut, m = g.mats, T = g.time, sh = this.shake || 0, sq = this.sq || 0, k = 1.25;
+    const base = M4.trs(this.x + Math.sin(T * 55) * 0.03 * sh, this.y + Math.abs(Math.sin(T * 27)) * 0.06 * sh, this.z, this.yaw + Math.sin(T * 40) * 0.06 * sh, 0, Math.sin(T * 33) * 0.07 * sh, k * (1 + sq * 0.12), k * (1 - sq * 0.22), k * (1 + sq * 0.12));
     g.r.draw(W.half, m.walnut, base); g.r.draw(W.inside, m.walnutIn, base);
-    const lid = M4.mul(base, M4.mul(M4.trs(0, 0.42, -0.4, 0, -this.open * 1.9, 0), M4.trs(0, 0.4, 0.4, 0, PI, 0)));
+    const lid = M4.mul(base, M4.mul(M4.trs(0, 0.42, -0.4, 0, -this.open * 1.9 - sh * Math.abs(Math.sin(T * 31)) * 0.09, 0), M4.trs(0, 0.4, 0.4, 0, PI, 0)));
     g.r.draw(W.half, m.walnut, lid);
+    if (this.glow > 0.02) { g.r.draw(g.G.quadXZ, m.glowAdd, M4.trs(this.x, this.y + 0.56, this.z, 0, 0, 0, 0.8), { tint: [1, 0.85, 0.4, this.glow] }); g.r.draw(g.G.rays, m.rays, M4.trs(this.x, this.y + 3.6, this.z, T * 0.3, 0, 0, 1.1, -3.3, 1.1), { tint: [1, 0.9, 0.55, 0.6 * this.glow] }); }
+    if (this.item) this.item(g, M4.trs(this.x, this.y + this.itemY, this.z, T * 4, 0, 0, this.itemS));
     g.shadow(this.x, this.z, 0.8);
   }
 }
@@ -106,11 +109,11 @@ export class Husk {
 
 export class LeafPickup {
   constructor(s, g) { Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 1.2, prompt: 'Coger', canInteract: true }); }
-  interact(g) { this.dead = true; g.story.getLeaf(g, this); }
-  update(g, dt) { if (Math.random() < dt * 4) g.fx.add('spark', { x: this.x + (Math.random() - 0.5), y: this.y + 0.6 + Math.random() * 1.2, z: this.z + (Math.random() - 0.5), vy: 0.3, size: 0.12, life: 1, r: 1, g: 0.85, b: 0.4, fadeIn: 0.3 }); }
+  interact(g) { this.canInteract = false; g.story.getLeaf(g, this); }
+  update(g, dt) { if (Math.random() < dt * (this.fall ? 16 : 4)) g.fx.add('spark', { x: this.x + (Math.random() - 0.5), y: this.y + (this.h ?? 2.25) - 0.6 + Math.random() * 1.2, z: this.z + (Math.random() - 0.5), vy: 0.3, size: 0.12, life: 1, r: 1, g: 0.85, b: 0.4, fadeIn: 0.3 }); }
   draw(g) {
-    const T = g.time, sw = Math.sin(T * 1.3) * 0.22;
-    g.r.draw(g.G.hero.blade, g.mats.blade, M4.mul(M4.trs(this.x, this.y + 2.25, this.z, T * 0.4, 0, sw), M4.trs(0, 0, 0, 0, PI, 0, 1.15)));
+    const T = g.time, f = this.fall || 0, sw = Math.sin(T * 1.3) * 0.22 + Math.sin(T * 5) * 0.5 * f * (1 - f);
+    g.r.draw(g.G.hero.blade, g.mats.blade, M4.mul(M4.trs(this.x + Math.sin(T * 5) * 0.35 * f * (1 - f), this.y + (this.h ?? 2.25), this.z, T * 0.4 + f * 9, 0, sw), M4.trs(0, 0, 0, 0, PI, 0, 1.15)));
     g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x, this.y + 0.06, this.z, 0, 0, 0, 1.3 + Math.sin(T * 2) * 0.1), { tint: [1, 0.8, 0.3, 0.35] });
   }
 }
@@ -138,7 +141,7 @@ export class Gate {
   }
   set(g, open, quiet) { if ((this.target === 1) === open) return; this.target = open ? 1 : 0; for (const s of this.solids) s.off = open; if (!quiet) { g.sfx('gate'); g.cam.shake = Math.max(g.cam.shake, 0.15); } }
   update(g, dt) {
-    const o = this.open; this.open = damp(this.open, this.target, 3, dt);
+    const o = this.open; this.open = damp(this.open, this.target, this.speed || 3, dt);
     if (Math.abs(o - this.target) > 0.05 && Math.random() < dt * 30) g.fx.add('soft', { x: this.x + (Math.random() - 0.5) * 3, y: this.y + 0.1, z: this.z, vy: 1, size: 0.2, grow: 1, life: 0.5, r: 0.5, g: 0.4, b: 0.3, a: 0.6 });
   }
   draw(g) { g.r.draw(g.G.gate.g, g.mats.root, M4.trs(this.x, this.y - this.open * 3.1, this.z, 0, 0, 0, 2.0, 1.15, 1.6)); }
@@ -166,7 +169,14 @@ export class Samara {
     }
     if (Math.random() < dt * 40) g.fx.add('spark', { x: this.x, y: this.y, z: this.z, size: 0.1, life: 0.3, r: 1, g: 0.9, b: 0.6 });
   }
-  draw(g) { const S = g.G.samara, m = M4.trs(this.x, this.y, this.z, g.time * 26, 0.2, 0, 1.2); g.r.draw(S.seed, g.mats.twig, m); g.r.draw(S.wing, g.mats.plain, m); g.shadow(this.x, this.z, 0.3); }
+  draw(g) {
+    const S = g.G.samara, T = g.time, m = M4.trs(this.x, this.y, this.z, this.t * 34, 0.18, 0, 1.2);
+    g.r.draw(S.seed, g.mats.twig, m); g.r.draw(S.wing, g.mats.plain, m);
+    // disco de giro: lo que el ojo vería de unas alas dando vueltas
+    g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.03, this.z, 0, 0, 0, 0.98), { tint: [1, 0.9, 0.55, 0.55] });
+    g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x, this.y + 0.02, this.z, 0, 0, 0, 0.8), { tint: [1, 0.85, 0.45, 0.3] });
+    g.shadow(this.x, this.z, 0.3);
+  }
 }
 
 // Escupitajo de tanino de la agalla. El sombrero lo devuelve.
