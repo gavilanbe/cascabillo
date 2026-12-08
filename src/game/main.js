@@ -65,7 +65,7 @@ export class Game {
     this.q = new URLSearchParams(location.search);
     try { this.stored = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { this.stored = null; }
     this.save = newSave();
-    const fit = () => { this.r.resize(innerWidth, innerHeight, 540); this.ui.resize(innerWidth, innerHeight); }; addEventListener('resize', fit); fit();
+    const fit = () => { this.r.resize(innerWidth, innerHeight, 540); this.ui.resize(this.r.iw, this.r.ih); }; addEventListener('resize', fit); fit();
     const unlock = () => this.audio.unlock(); addEventListener('keydown', unlock); addEventListener('pointerdown', unlock);
     if (this.q.get('zone')) this.debugStart(); else this.toTitle();
     this.last = performance.now(); const loop = (t) => { this.frame(t); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
@@ -254,8 +254,8 @@ export class Game {
       r.draw(G.burst, m.glowAdd, M4.trs(q.x, q.y, q.z, yw, pt, T * 0.5, 2.9 * k), { tint: [1, 0.8, 0.38, 0.42 * k] }); r.draw(G.burst, m.glowAdd, M4.trs(q.x, q.y, q.z, yw, pt, -T * 0.33 + 0.2, 2.0 * k), { tint: [1, 0.92, 0.62, 0.3 * k] }); }
     const L = this.player.lock; if (L && !L.dead) { const s = 0.9 + Math.sin(T * 8) * 0.1, y = L.y + (L.top || (L.hitY || 0.5) + 0.8) + 0.45; r.draw(G.quadXZ, m.ringFx, M4.trs(L.x, y, L.z, T * 2, 0, 0, 0.36 * s), { tint: [1, 0.9, 0.3, 1] }); r.draw(G.drop.dew, m.gold, M4.trs(L.x, y + 0.1 + Math.sin(T * 6) * 0.06, L.z, T * 3, PI, 0, 0.7)); }
     this.fx.draw(c);
-    r.render({ view: c.view, proj: c.proj, eye: c.eyeS });
     this.ui.draw(this);
+    r.render({ view: c.view, proj: c.proj, eye: c.eyeS });
   }
 }
 

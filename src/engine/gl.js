@@ -142,7 +142,7 @@ export class Renderer {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
-    this.queue = []; this.time = 0;
+    this.queue = []; this.hudQ = []; this.time = 0;
     this.env = { fogC: [0.4, 0.6, 0.45], fogP: [10, 60, 0.9], amb: [0.75, 0.78, 0.7], ldir: [0.4, 0.8, 0.45], lcol: [0.6, 0.55, 0.4], grade: [1, 1, 1], glow: 1, vig: 0.5 };
     this.fade = 0; this.fadeC = [0, 0, 0];
     this.iw = 0; this.ih = 0;
@@ -212,6 +212,14 @@ export class Renderer {
     if (!mesh || !mesh.count) return;
     this.queue.push({ mesh, mat, model, ov, z: 0 });
   }
+  // La interfaz se dibuja en el mismo búfer de baja resolución que el juego, con sus mismas
+  // texturas y su mismo filtro: una pasada ortográfica en píxeles internos, con luz fija.
+  hud(mesh, mat, model = IDENT, ov = null) { if (mesh && mesh.count) this.hudQ.push({ mesh, mat, model, ov }); }
+  // Lienzo 2D (letras y tinta) subido como textura; se compone dentro de la pasada de interfaz.
+  overlay(cv) {
+    const gl = this.gl; if (!this.ovT) { this.ovT = { t: gl.createTexture(), w: 1, h: 1 }; gl.bindTexture(gl.TEXTURE_2D, this.ovT.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+    gl.bindTexture(gl.TEXTURE_2D, this.ovT.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); this.ovT.w = cv.width; this.ovT.h = cv.height; return this.ovT;
+  }
   render(cam) {
     const gl = this.gl, { p, u } = this.main, env = this.env;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, this.iw, this.ih);
@@ -228,8 +236,8 @@ export class Renderer {
       q.z = dx * dx + dy * dy + dz * dz; q.r = rank[q.mat.blend];
     }
     this.queue.sort((a, b) => a.r - b.r || (a.r >= 4 ? (a.mat.order - b.mat.order) || (b.z - a.z) : 0));
-    let last = null;
-    for (const q of this.queue) {
+    const drawList = (list) => { let last = null;
+    for (const q of list) {
       const mt = q.mat;
       if (mt !== last) {
         last = mt;
@@ -255,6 +263,14 @@ export class Renderer {
       gl.uniformMatrix4fv(u.uM, false, q.model);
       gl.bindVertexArray(q.mesh.vao);
       gl.drawElements(gl.TRIANGLES, q.mesh.count, q.mesh.type, 0);
+    } };
+    drawList(this.queue);
+    if (this.hudQ.length) {
+      gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(u.uVP, false, new Float32Array([2 / this.iw, 0, 0, 0, 0, 2 / this.ih, 0, 0, 0, 0, -1 / 600, 0, -1, -1, 0, 1]));
+      gl.uniform3f(u.uEye, this.iw / 2, this.ih / 2, 3000); gl.uniform3f(u.uFogP, 1e7, 2e7, 0);
+      gl.uniform3f(u.uAmb, 0.66, 0.63, 0.58); gl.uniform3f(u.uLDir, -0.33, 0.62, 0.71); gl.uniform3f(u.uLCol, 0.62, 0.58, 0.48);
+      drawList(this.hudQ); this.hudQ.length = 0;
     }
     this.queue.length = 0;
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.POLYGON_OFFSET_FILL);

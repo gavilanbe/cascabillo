@@ -248,6 +248,8 @@ export function makeTextures(r) {
   });
   mk('sprout', S, S, (u, v) => mix3(hex(0x4a9a2a), hex(0xc8e070), smooth(1, 0, v) * 0.7 + 0.3 * fbm(u, v, 351, 4, 4, 2)));
   mk('petal', S, S, (u, v) => mix3(hex(0x7a5ad0), hex(0xe8c8ff), smooth(1, 0.1, v) * (0.7 + 0.3 * Math.sin(u * TAU * 5))));
+  mk('plank', S, S, (u, v) => { const n = fbm(u, v, 301, 2, 13, 3), l = fbm(u, v, 302, 1, 34, 2), k = fbm(u, v, 303, 3, 3, 2); return mix3(mix3(hex(0xc08a48), hex(0x6a3f18), clamp(n * 0.7 + l * 0.45, 0, 1)), hex(0x4a2a10), smooth(0.62, 0.9, k) * 0.35); });
+  mk('paper', S, S, (u, v) => mix3(hex(0xe9dcb4), hex(0xc4aa74), clamp(fbm(u, v, 311, 2, 2, 2) * 0.55 + fbm(u, v, 312, 2, 30, 2) * 0.3 + vnoise(u, v, 32, 32, 313) * 0.12, 0, 1)));
   mk('root', S, S, (u, v) => mix3(mul3(barkCol(u, v, 361), 1.15), hex(0x8a7a4a), 0.25));
   mk('resin', S, S, (u, v) => { const n = fbm(u, v, 371, 4, 4, 3); return mix3(hex(0x8a4a08), hex(0xffc040), n); });
   return T;

@@ -61,6 +61,7 @@ export function makeMaterials(T) {
     weevil: m({ t0: T.weevil, lit }), wasp: m({ t0: T.wasp, lit }), wing: m({ t0: T.wing, mode: 4, blend: 'blend', order: 7 }), gall: m({ t0: T.gall, lit }),
     shell: m({ t0: T.shell, lit }), slug: m({ t0: T.slug, lit }), shroomCap: m({ t0: T.shroomCap, lit }), shroomStem: m({ t0: T.shroomStem, lit }),
     walnut: m({ t0: T.walnut, lit }), walnutIn: m({ t0: T.walnutIn, lit }), feather: m({ t0: T.feather, lit }), jayWing: m({ t0: T.jayWing, lit }),
+    plank: m({ t0: T.plank, lit: 0.6 }), paper: m({ t0: T.paper, lit: 0.25 }), hudBark: m({ t0: T.bark, lit: 0.6 }), hudFlat: m({ t0: T.white, mode: 4, blend: 'blend' }), hudRings: m({ t0: T.rings, clamp: true, lit: 0.2 }),
     sprout: m({ t0: T.sprout, lit: 0.3 }), petal: m({ t0: T.petal, lit: 0.3 }),
   };
 }
