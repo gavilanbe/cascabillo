@@ -12,7 +12,7 @@ import { Player } from './player.js';
 import { UI } from './ui.js';
 import { Story, tween } from './story.js';
 import { SONGS, JINGLES, makeSfx } from './music.js';
-import { Tuft, Bramble, Pickup, Chest, Npc, Husk, LeafPickup, Bell, Gate, Samara } from './entities.js';
+import { Tuft, Bramble, Pickup, Chest, Npc, Husk, Lore, LeafPickup, Bell, Gate, Samara } from './entities.js';
 import { Weevil, Wasp, Gall, Boss } from './enemies.js';
 
 const PI = Math.PI, SAVE_KEY = 'cascabillo.save.v1';
@@ -115,11 +115,11 @@ export class Game {
     this.world = new World(this.r, def); this.ents = []; this.rings = []; this.arcs = []; this.fx.clear(); this.samaraOut = false; this.near = null;
     Object.assign(this.r.env, { glow: 1, vig: 0.5 }, envOverride || def.env); this.skyMat = this.mats[skyOverride || def.sky]; this.envTint = (envOverride || def.env).tint || [1, 1, 1, 1];
     const f = this.save.flags, w = this.world;
-    if (!this.epilogue) for (const s of w.spawns) {
+    const cnt = {}; if (!this.epilogue) for (const s of w.spawns) {
       let e = null; const c = s.c;
       if (c === 'g') e = new Tuft(s); else if (c === 'b') e = new Bramble(s, this); else if (c === 'd') { e = new Pickup(s.x, s.y + 0.35, s.z, 'dew5', false); e.keep = true; }
       else if (c === 'x') e = new Weevil(s, this); else if (c === 'v') e = new Wasp(s); else if (c === 'a') e = new Gall(s);
-      else if (c === 'N') e = new Npc(s, this, 'snail'); else if (c === 'M') e = new Npc(s, this, 'shroom'); else if (c === 'h') e = new Husk(s, this);
+      else if (c === 'N') e = new Npc(s, this, 'snail'); else if (c === 'M') e = new Npc(s, this, 'shroom'); else if (c === 'h') { e = new Husk(s, this); e.hid = id + (cnt.h = (cnt.h || 0) + 1); } else if (c === 'o') e = new Lore(s, this, id + (cnt.o = (cnt.o || 0) + 1));
       else if (c === 'L') { if (!f.leaf) e = new LeafPickup(s, this); }
       else if (c === 'c') e = new Chest(s, this, id + '_c', id === 'tocon' ? 'samara' : 'heart'); else if (c === 'k') e = new Chest(s, this, id + '_k', 'dew20');
       else if (c === 'B') { e = new Bell(s, this, 1); e.lockable = true; } else if (c === '1' || c === '2') e = new Gate(s, this, +c, false);

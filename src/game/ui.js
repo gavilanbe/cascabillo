@@ -72,7 +72,7 @@ export class UI {
         if (d.t >= d.end) d.done = true;
       }
       if (d.done && d.choice) { const my = g.input.menuY(); if (my) { d.sel = clamp(d.sel - my, 0, d.choice.length - 1); g.sfx('menu'); } }
-      if (g.input.hit('action') || g.input.hit('attack')) {
+      if (g.input.hit('action') || g.input.hit('attack') || (window.__botSkip && d.born > 1.2)) {
         if (!d.done) { d.t = d.end + 1; d.shown = d.chars.length; d.done = true; } else { d.closed = true; d.result = d.sel; this.dialog = null; g.sfx('next'); }
       }
     }
@@ -248,7 +248,7 @@ export class UI {
     this.g = g; const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time; c.clearRect(0, 0, W, H); this.grp = null;
     if (this.black > 0) { c.fillStyle = `rgba(6,8,5,${this.black})`; c.fillRect(0, 0, W, H); }
     if (this.bars > 0.004) { const bh = H * 0.115 * this.bars; for (const y of [bh / 2, H - bh / 2]) this.flat(W / 2, y, W, bh, -300, [0.024, 0.031, 0.02, 1]); }
-    const hud = this.hud * (1 - this.bars);
+    const hud = this.hud * clamp(1 - this.bars * 2.4, 0, 1);
     if (hud > 0.01 && this.black < 0.9) this.drawHud(g, hud);
     if (this.promptA > 0.02 && this.prompt && hud > 0.5) this.hints([['K', this.prompt]], W / 2, H - 104 * s, this.promptA, 22);
     // jefa: raíz de corteza con resina viva dentro
@@ -363,7 +363,7 @@ export class UI {
     const lx = bx + 78 * s, ink = (str, x, yy, z, o = {}) => { c.font = `${o.it ? 'italic ' : ''}${o.w || 600} ${Math.round(z * s)}px ${o.font || TITLE_FONT}`; c.textAlign = o.align || 'center'; c.textBaseline = 'middle'; c.fillStyle = o.col || SEPIA; c.globalAlpha = o.a ?? 1; c.fillText(str, x, yy); c.globalAlpha = 1; };
     this.sapTwig(lx + 12 * s, by + 86 * s, sv.maxHp / 2, sv.hp, T, { r: 15, z: Z + 30 });
     let y = by + 212 * s; this.drop3(lx + 14 * s, y, 16 * s, 'dew', 1, Z + 50); this.fat(String(sv.dew), lx + 42 * s, y + 3 * s, 30, { base: 'middle' });
-    if (f.husks) { this.acorn3(lx + 172 * s, y, 30 * s, Z + 50, true); this.fat(String(f.husks), lx + 198 * s, y + 3 * s, 30, { base: 'middle' }); }
+    if (f.husks) { this.acorn3(lx + 172 * s, y, 30 * s, Z + 50, true); this.fat(`${f.husks}/7`, lx + 198 * s, y + 3 * s, 30, { base: 'middle' }); }
     y = by + 316 * s; const R = 46 * s;
     this.slice(lx + R, y, R, Z + 26, f.leaf ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.leaf) { this.blade3(lx + R, y, R * 1.55, -0.6, Z + 70); ink('La Marcescente', lx + R, y + R + 24 * s, 18, { it: true }); }
     this.slice(lx + R * 3 + 44 * s, y, R, Z + 26, f.samara ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.samara) { this.samara3(lx + R * 3 + 44 * s, y, R * 1.1, Z + 70); ink('Sámara', lx + R * 3 + 44 * s, y + R + 24 * s, 18, { it: true }); }

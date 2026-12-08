@@ -6,6 +6,7 @@ const cache = `${homedir()}/Library/Caches/ms-playwright`, dir = readdirSync(cac
 const b = await chromium.launch({ executablePath: `${cache}/${dir}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`, args: ['--use-angle=metal', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 960, height: 540 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e.stack || e))); p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push(m.text()); });
+await p.addInitScript(() => { window.__botSkip = true; });
 const port = process.env.PORT || 4477, only = process.argv[2] || 'all';
 const ev = (f, a) => p.evaluate(f, a), sleep = (ms) => p.waitForTimeout(ms);
 const log = (...a) => console.log(...a);

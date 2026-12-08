@@ -107,6 +107,14 @@ export class Husk {
   draw(g) { g.r.draw(g.G.husk, g.mats.acorn, M4.trs(this.x, this.y + 0.3, this.z, this.yaw, this.tilt, 0, 1.05), { tint: [0.62, 0.58, 0.55, 1] }); g.shadow(this.x, this.z, 0.5); }
 }
 
+// Algo que leer o escuchar: los anillos del tocón, la voz de la Encina.
+export class Lore {
+  constructor(s, g, lid, o = {}) { Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 0.9, prompt: 'Leer', canInteract: true, lid }, o); }
+  interact(g) { g.story.lore(g, this); }
+  update(g, dt) { if (Math.random() < dt * (this.quiet ? 1.2 : 2.5)) g.fx.add('spark', { x: this.x + (Math.random() - 0.5) * 1.6, y: this.y + 0.1 + Math.random() * (this.quiet ? 2 : 0.2), z: this.z + (Math.random() - 0.5) * 1.6, vy: 0.6, size: 0.12, life: 1.3, r: 1, g: 0.82, b: 0.42, fadeIn: 0.3 }); }
+  draw(g) { if (this.quiet) return; const k = 0.8 + 0.2 * Math.sin(g.time * 2); for (const [q, a] of [[1.15, 0.5], [0.72, 0.42], [0.36, 0.36]]) g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.06, this.z, 0, 0, 0, q), { tint: [1, 0.78, 0.38, a * k] }); }
+}
+
 export class LeafPickup {
   constructor(s, g) { Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 1.2, prompt: 'Coger', canInteract: true }); }
   interact(g) { this.canInteract = false; g.story.getLeaf(g, this); }
