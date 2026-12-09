@@ -151,17 +151,24 @@ export class Game {
   goZone(id, spawn) {
     const p = this.player; p.frozen = true;
     this.run((function* (g) {
-      g.sfx('gust'); g.ui.wipeOut = false; yield* tween(g, 0.5, (k, l) => { g.r.fadeC = [0.03, 0.04, 0.02]; g.ui.wipe = l; g.r.fade = smooth(0.82, 1, l); });
-      g.loadZone(id, spawn); g.ui.wipeOut = true; const reveal = (k, l) => { g.ui.wipe = 1 - l; g.r.fade = smooth(0.82, 1, 1 - l); }; g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name); g.saveGame();
+      // iris de bellota: se cierra sobre ella, aguanta un latido con la bellota enmarcada y se apaga
+      const ir = g.r.iris, aim = (hard) => { const q = g.ui.project(g, p.x, p.y + 0.62, p.z); let u = q ? q[0] / g.ui.W : 0.5, v = q ? 1 - q[1] / g.ui.H : 0.5; u = clamp(u, 0.15, 0.85); v = clamp(v, 0.2, 0.8); if (hard) { ir[0] = u; ir[1] = v; } else { ir[0] = damp(ir[0], u, 14, g.rawDt); ir[1] = damp(ir[1], v, 14, g.rawDt); } };
+      const ob = (k) => 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
+      aim(true); ir[3] = 0.5; g.sfx('roll'); p.yaw = g.cam.yaw + PI; p.pose = 'brave'; p.poseAt = g.time;
+      yield* tween(g, 0.5, (k, l) => { aim(); ir[2] = lerp(1.9, 0.19, 1 - Math.pow(1 - l, 3)); ir[3] = 0.5 * (1 - k); });
+      g.sfx('click'); let t = 0; while (t < 0.32) { t += g.rawDt; aim(); ir[2] = 0.19 + 0.012 * Math.sin(t * 20) * Math.exp(-t * 9); yield; }
+      g.sfx('hop'); yield* tween(g, 0.16, (k, l) => { ir[2] = 0.19 * (1 - l * l); ir[3] = -0.6 * l; }); ir[2] = 0; p.pose = null; yield 0.12;
+      g.loadZone(id, spawn); g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name); g.saveGame();
+      const reveal = function* () { yield; yield; aim(true); g.sfx('hop'); yield* tween(g, 0.26, (k, l) => { aim(); ir[2] = 0.2 * ob(l); ir[3] = 0.5 * (1 - l); }); yield 0.1; g.sfx('gust'); yield* tween(g, 0.6, (k, l) => { aim(); ir[2] = lerp(0.2, 2.1, l * l); ir[3] = 0; }); ir[2] = 9; };
       // plano de llegada: empieza alto y abierto, enseñando el sitio, y baja hasta la espalda de la bellota
       const c = g.cam, zc = g.world.def.cam, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), cp = Math.cos(zc.pitch), sp = Math.sin(zc.pitch), ty = p.y + 0.95;
       const e1 = [p.x - sy * cp * zc.dist, ty + sp * zc.dist, p.z - cy * cp * zc.dist], t1 = [p.x, ty, p.z], e0 = [p.x - sy * zc.dist * 1.1, p.y + zc.dist * 1.75, p.z - cy * zc.dist * 1.1], t0 = [p.x + sy * 10, p.y + 1.2, p.z + cy * 10];
       // sólo si el camino de la grúa está despejado: nunca se atraviesa un tronco para lucirse
       let clear = true; for (let k = 0; k <= 10 && clear; k++) { const u = k / 10, x = lerp(e0[0], e1[0], u), y = lerp(e0[1], e1[1], u), z = lerp(e0[2], e1[2], u); if (g.world.hAt(x, z) > y - 0.5 || g.world.solids.some((q) => !q.ent && Math.hypot(q.x - x, q.z - z) < q.r + 0.9)) clear = false; }
-      if (!clear) { yield 0.1; yield* tween(g, 0.5, reveal); }
+      if (!clear) { yield 0.1; yield* reveal(); }
       else {
         c.cine = { e: e0.slice(), t: t0.slice() }; g.ui.barsT = 0.6;
-        g.run((function* () { yield 0.1; yield* tween(g, 0.6, reveal); })());
+        g.run(reveal());
         yield 0.5; yield* tween(g, 1.7, (k) => { for (let i = 0; i < 3; i++) { c.cine.e[i] = lerp(e0[i], e1[i], k); c.cine.t[i] = lerp(t0[i], t1[i], k); } if (k > 0.6) g.ui.barsT = 0; });
       }
       c.snap(p, zc); c.lx = c.lz = 0; c.cine = null; p.frozen = false;

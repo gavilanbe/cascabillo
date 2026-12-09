@@ -214,15 +214,6 @@ export class UI {
     this.put(G.drop.heart, m.plainLit, cx, cy, z, Object.assign({}, o, { sc: k, lry: spin, tint: [0.22, 0.14, 0.08, 1] }));
     if (frac > 0) this.put(G.drop.heart, m.gold, cx, cy + R * 0.16, z + R * 1.2, Object.assign({}, o, { sc: k * 0.6, lry: spin, tint: amber }));
   }
-  // Barrido de hojas: la pantalla se tapa de hojas de roble y se destapa al otro lado.
-  drawWipe() {
-    const w = this.wipe || 0; if (w <= 0.002) return; const W = this.W, H = this.H, s = this.s, cols = 8, rows = 5, out = this.wipeOut;
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const d = ((out ? cols - 1 - i : i) / cols) * 0.5 + ((i * 7 + j * 3) % 5) * 0.03, k = clamp((w * 1.7 - d) / 0.55, 0, 1); if (k <= 0) continue;
-      const e = 1 - (1 - k) * (1 - k), cx = (i + 0.5 + (j % 2 ? 0.25 : -0.25)) * W / cols + (1 - e) * (out ? 140 : -140) * s, cy = (j + 0.5) * H / rows + (1 - e) * 60 * s;
-      this.blade3(cx, cy, 330 * s * e, ((i * 1.3 + j * 2.1) % 6.28) + (1 - e) * 2.5, 520 + ((i + j) % 3), { lry: (1 - e) * 1.4 });
-    }
-  }
   blade3(cx, cy, L, rz, z, o = {}) { const G = this.g.G.hero, m = this.g.mats, q = Object.assign({ sc: L / 1.3, rz, oy: -0.52, lry: Math.sin(this.g.time * 1.4 + cx) * 0.45 }, o); this.put(G.blade, m.blade, cx, cy, z, q); this.put(G.hilt, m.plainLit, cx, cy, z, q); }
   samara3(cx, cy, S, z, o = {}) { const G = this.g.G.samara, m = this.g.mats, q = Object.assign({ sc: S / 0.82, rx: 1.05, lry: this.g.time * 0.9, ox: 0, oy: 0 }, o); this.put(G.seed, m.twig, cx, cy, z, q); this.put(G.wing, m.plain, cx, cy, z, q); }
   acorn3(cx, cy, S, z, hollow, o = {}) { this.put(this.g.G.husk, this.g.mats.acorn, cx, cy, z, Object.assign({ sc: S / 0.7, oy: -0.35, lry: this.g.time * 1.2, rz: hollow ? 0.5 : 0, tint: hollow ? [0.62, 0.58, 0.55, 1] : [1.1, 1, 0.9, 1] }, o)); }
@@ -296,7 +287,6 @@ export class UI {
     if (this.fin > 0.01) { this.logo(W / 2, H * 0.47, 96, this.fin); this.flourish(W / 2, H * 0.47 + 34 * s, 170 * s * this.fin, this.fin); this.text('Fin', W / 2, H * 0.47 + 84 * s, 32, { align: 'center', font: TITLE_FONT, italic: true, weight: 500, a: this.fin * smooth(0.5, 1, this.fin), spacing: 6 }); }
     this.pauseA = damp(this.pauseA, this.pause ? 1 : 0, 14, g.rawDt || 0.016);
     if (this.pauseA > 0.01) this.drawPause(g, this.pauseA);
-    this.drawWipe();
     // las letras y la tinta van en un lienzo de la misma resolución, compuesto dentro del juego
     const ot = g.r.overlay(this.c); if (!this.ovMat) this.ovMat = material({ t0: ot, mode: 4, blend: 'blend' });
     this.put(this.QW, this.ovMat, W / 2, H / 2, 560, { w: W, h: H });

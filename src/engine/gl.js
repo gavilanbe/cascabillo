@@ -87,8 +87,16 @@ void main(){ vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 // Salida: el suavizado horizontal de la consola, un velo de luz, gradación y viñeta.
 const PFS = `#version 300 es
 precision highp float;
-in vec2 vUV; uniform sampler2D uT; uniform vec2 uPx; uniform vec3 uGrade; uniform float uFade, uGlow, uVig, uTime; uniform vec3 uFadeC;
+in vec2 vUV; uniform sampler2D uT; uniform vec2 uPx; uniform vec3 uGrade; uniform float uFade, uGlow, uVig, uTime; uniform vec3 uFadeC; uniform vec4 uIris; uniform float uAsp;
 out vec4 o;
+// El iris con forma de bellota: cuerpo, punta, sombrero y rabito.
+float acorn(vec2 p){
+  float body = length((p - vec2(0.0, -0.14)) / vec2(0.6, 0.66)) - 1.0;
+  float tip = length((p - vec2(0.0, -0.8)) / vec2(0.1, 0.12)) - 1.0;
+  float cap = max(length((p - vec2(0.0, 0.2)) / vec2(0.74, 0.5)) - 1.0, (0.16 - p.y) / 0.5);
+  vec2 st = abs(p - vec2(0.03, 0.78)) - vec2(0.055, 0.14); float stem = max(st.x / 0.6, st.y / 0.6);
+  return min(min(body, tip) * 0.6, min(cap * 0.5, stem));
+}
 vec3 s(vec2 d){ return texture(uT, vUV + d * uPx).rgb; }
 void main(){
   vec3 c = s(vec2(0.0)) * 0.5 + (s(vec2(-0.75, 0.0)) + s(vec2(0.75, 0.0))) * 0.25;
@@ -106,6 +114,15 @@ void main(){
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.25);
   vec2 q = vUV - 0.5; c *= 1.0 - uVig * dot(q, q) * 1.5;
   c = mix(c, uFadeC, uFade);
+  if (uIris.z < 3.0) {
+    vec2 u = (floor(vUV / uPx) + 0.5) * uPx, p = (u - uIris.xy) * vec2(uAsp, 1.0) / max(uIris.z, 0.0001);
+    float cs = cos(uIris.w), sn = sin(uIris.w); p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+    float d = acorn(p) * uIris.z;                       // en alturas de pantalla
+    vec3 dark = vec3(0.035, 0.045, 0.025);
+    // tres filetes: luz, corteza y sombra, como el canto de una tabla
+    vec3 rim = d < 0.006 ? vec3(1.0, 0.86, 0.5) : d < 0.02 ? vec3(0.62, 0.36, 0.13) : d < 0.028 ? vec3(0.2, 0.11, 0.05) : dark;
+    c = d < 0.0 ? c : rim;
+  }
   o = vec4(c, 1.0);
 }`;
 
@@ -144,7 +161,7 @@ export class Renderer {
     gl.bindVertexArray(null);
     this.queue = []; this.hudQ = []; this.time = 0;
     this.env = { fogC: [0.4, 0.6, 0.45], fogP: [10, 60, 0.9], amb: [0.75, 0.78, 0.7], ldir: [0.4, 0.8, 0.45], lcol: [0.6, 0.55, 0.4], grade: [1, 1, 1], glow: 1, vig: 0.5 };
-    this.fade = 0; this.fadeC = [0, 0, 0];
+    this.fade = 0; this.fadeC = [0, 0, 0]; this.iris = [0.5, 0.5, 9, 0];
     this.iw = 0; this.ih = 0;
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
@@ -280,6 +297,7 @@ export class Renderer {
     const pu = this.post.u;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.fboTex); gl.uniform1i(pu.uT, 0);
     gl.uniform2f(pu.uPx, 1 / this.iw, 1 / this.ih); gl.uniform3fv(pu.uGrade, env.grade);
+    gl.uniform4fv(pu.uIris, this.iris); gl.uniform1f(pu.uAsp, this.iw / this.ih);
     gl.uniform1f(pu.uFade, this.fade); gl.uniform3fv(pu.uFadeC, this.fadeC); gl.uniform1f(pu.uGlow, env.glow); gl.uniform1f(pu.uVig, env.vig);
     gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null);
   }
