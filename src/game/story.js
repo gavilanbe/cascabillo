@@ -51,7 +51,7 @@ function shot(g, kind, look) {
   else if (kind === 'close') { e = [hx - ax * 1.35 + px * 1.75, hy + 0.2, hz - az * 1.35 + pz * 1.75]; t = [hx, hy - 0.42, hz]; }
   else if (kind === 'hero') { e = [hx + ax * 0.2 + px * 1.9, p.y + 1.1, hz + az * 0.2 + pz * 1.9]; t = [p.x, p.y + 0.22, p.z]; }
   else { e = [p.x - ax * 2.3 + px * 1.25, p.y + 1.55, p.z - az * 2.3 + pz * 1.25]; t = [hx, hy - 0.5, hz]; }
-  g.cam.cine = { e, t };
+  g.cam.cine = { e: fit(g, e, t), t };
 }
 function* convStart(g, n) {
   const p = g.player, cam = g.cam, dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz) || 1, ax = dx / d, az = dz / d, mx = (p.x + n.x) / 2, mz = (p.z + n.z) / 2;
@@ -74,8 +74,21 @@ const ITEM = {
   heart: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m),
   samara: (gg, m) => { gg.r.draw(gg.G.samara.seed, gg.mats.twig, m); gg.r.draw(gg.G.samara.wing, gg.mats.plain, m); },
 };
-const cine = (g, e, t) => { g.cam.cine = { e: e.slice(), t: t.slice() }; };
-function* cineTo(g, e, t, dur) { const c = g.cam.cine || { e: g.cam.eye.slice(), t: g.cam.target.slice() }, e0 = c.e.slice(), t0 = c.t.slice(); g.cam.cine = c; yield* tween(g, dur, (k) => { for (let i = 0; i < 3; i++) { c.e[i] = lerp(e0[i], e[i], k); c.t[i] = lerp(t0[i], t[i], k); } }); }
+// Ninguna cámara de escena se mete en una pared: se mira cuánto tramo hay despejado entre lo que
+// se enseña y el ojo, y el ojo se acerca hasta quedar en lo libre.
+function clearK(g, t, e) {
+  const w = g.world, dx = e[0] - t[0], dy = e[1] - t[1], dz = e[2] - t[2], L = Math.hypot(dx, dy, dz) || 1, n = Math.ceil(L / 0.2);
+  for (let k = 3; k <= n; k++) {
+    const u = k / n, x = t[0] + dx * u, y = t[1] + dy * u, z = t[2] + dz * u;
+    if (w.isWall(x, z) || w.hAt(x, z) > y - 0.35 || w.solids.some((q) => !q.off && !q.ent && Math.hypot(q.x - x, q.z - z) < q.r + 0.35 && y < 9)) return Math.max(0, (k - 3) / n);
+  }
+  return 1;
+}
+function fit(g, e, t) { const k = clearK(g, t, e); return k >= 1 ? e : [t[0] + (e[0] - t[0]) * k, t[1] + (e[1] - t[1]) * k + (1 - k) * 0.5, t[2] + (e[2] - t[2]) * k]; }
+// De varios ojos posibles, el primero que esté despejado; si ninguno, el que más aire tenga.
+function bestEye(g, t, list) { let b = list[0], bk = -1; for (const e of list) { const k = clearK(g, t, e) * Math.hypot(e[0] - t[0], e[2] - t[2]); if (clearK(g, t, e) >= 1) return e; if (k > bk) { bk = k; b = e; } } return fit(g, b, t); }
+const cine = (g, e, t) => { g.cam.cine = { e: fit(g, e, t), t: t.slice() }; };
+function* cineTo(g, e, t, dur) { e = fit(g, e, t); const c = g.cam.cine || { e: g.cam.eye.slice(), t: g.cam.target.slice() }, e0 = c.e.slice(), t0 = c.t.slice(); g.cam.cine = c; yield* tween(g, dur, (k) => { for (let i = 0; i < 3; i++) { c.e[i] = lerp(e0[i], e[i], k); c.t[i] = lerp(t0[i], t[i], k); } }); }
 
 export class Story {
   // ------------------------------------------------------------ arranque
@@ -253,8 +266,9 @@ export class Story {
   // La escena de conseguir algo: se agacha (anticipación), lo alza de un salto, destello,
   // sol de rayos girando, chispas que suben y la cámara acercándose durante la fanfarria.
   *give(g, kind, title, sub) {
-    const p = g.player, s = g.save, ui = g.ui, cam = g.cam, yaw = cam.cine ? Math.atan2(cam.eye[0] - p.x, cam.eye[2] - p.z) : cam.yaw + PI, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const p = g.player, s = g.save, ui = g.ui, cam = g.cam; let yaw = cam.cine ? Math.atan2(cam.eye[0] - p.x, cam.eye[2] - p.z) : cam.yaw + PI, fx = Math.sin(yaw), fz = Math.cos(yaw);
     const back = cam.cine ? null : { e: cam.eye.slice(), t: cam.target.slice() };
+    { const T0 = [p.x, p.y + 0.95, p.z]; let by = yaw, bk = -1; for (const d of [0, 0.5, -0.5, 1, -1, 1.57, -1.57, 2.36, -2.36, PI]) { const a = yaw + d, k = clearK(g, T0, [p.x + Math.sin(a) * 3.6, p.y + 1.05, p.z + Math.cos(a) * 3.6]); if (k > bk + 0.001) { bk = k; by = a; } if (k >= 1) break; } yaw = by; fx = Math.sin(yaw); fz = Math.cos(yaw); }
     p.yaw = yaw; ui.barsT = 1; p.pose = 'prep'; g.sfx('windup');
     yield* cineTo(g, [p.x + fx * 3.5, p.y + 1.05, p.z + fz * 3.5], [p.x, p.y + 0.95, p.z], 0.4);
     if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; ui.heartPulse = 1; } else if (kind === 'samara') s.flags.samara = 1; else if (kind === 'amber') s.flags.ambers = (s.flags.ambers || 0) + 1;
@@ -262,7 +276,7 @@ export class Story {
     const gy = p.y + (kind === 'leaf' ? 1.78 : 1.85), ox = kind === 'leaf' ? 0.44 : 0; g.itemGlow = { x: p.x + ox * Math.cos(yaw) - fx * 0.25, y: gy, z: p.z - ox * Math.sin(yaw) - fz * 0.25, k: 0 };
     g.fx.burst('spark', p.x, gy, p.z, 24, { speed: 4.5, up: 1.5, col: [[1, 0.9, 0.5], [1, 1, 0.85]], size: 0.3, life: 0.6, grav: 1.5, drag: 3 }); g.ring(p.x, p.y + 0.06, p.z, 5, [1, 0.85, 0.4]);
     const len = g.audio.jingle(kind === 'heart' ? JINGLES.heart : JINGLES.item) || 2.5; ui.banner = { kind: 'item', title, sub, t: 0, d: len + 0.5 };
-    const dur = len + 0.2, c = cam.cine, e0 = c.e.slice(), e1 = [p.x + fx * 2.7, p.y + 0.8, p.z + fz * 2.7]; let t = 0;
+    const dur = len + 0.2, c = cam.cine, e0 = c.e.slice(), e1 = fit(g, [p.x + fx * 2.7, p.y + 0.8, p.z + fz * 2.7], [p.x, p.y + 0.95, p.z]); let t = 0;
     while (t < dur) {
       t += g.rawDt; const k = smooth(0, 1, clamp(t / dur, 0, 1)); g.r.fade = 0.55 * Math.max(0, 1 - t / 0.35);
       g.itemGlow.k = oback(clamp(t / 0.4, 0, 1)) * (1 - smooth(dur - 0.4, dur, t)); p.holdK = oback(clamp(t / 0.35, 0, 1));
@@ -298,7 +312,8 @@ export class Story {
       const back = { e: cam.eye.slice(), t: cam.target.slice() }, ax = Math.atan2(ch.x - p.x, ch.z - p.z), mx = (ch.x + p.x) / 2, mz = (ch.z + p.z) / 2, sx = Math.cos(ax), sz = -Math.sin(ax);
       const sd = ((cam.eye[0] - mx) * sx + (cam.eye[2] - mz) * sz) >= 0 ? 1 : -1;
       p.yaw = ax; p.pose = 'prep';
-      yield* cineTo(g, [mx + sx * sd * 3.3 - Math.sin(ax) * 2.2, ch.y + 1.9, mz + sz * sd * 3.3 - Math.cos(ax) * 2.2], [ch.x, ch.y + 0.8, ch.z], 0.55);
+      const side = (q) => [mx + sx * q * 3.3 - Math.sin(ax) * 2.2, ch.y + 1.9, mz + sz * q * 3.3 - Math.cos(ax) * 2.2];
+      yield* cineTo(g, bestEye(g, [ch.x, ch.y + 0.8, ch.z], [side(sd), side(-sd), [p.x - Math.sin(ax) * 3.2 + sx * 0.9, ch.y + 2.7, p.z - Math.cos(ax) * 3.2 + sz * 0.9], [p.x - Math.sin(ax) * 2 + sx * 0.5, ch.y + 2.4, p.z - Math.cos(ax) * 2 + sz * 0.5]]), [ch.x, ch.y + 0.8, ch.z], 0.55);
       g.sfx('grow'); let rt = 0; yield* tween(g, 0.85, (k) => { ch.shake = k; rt -= g.rawDt; if (rt < 0) { rt = 0.2 - k * 0.12; g.sfx('rattle'); } });
       yield* tween(g, 0.12, (k) => { ch.sq = k; });
       ch.shake = 0; ch.opened = true; ch.glowT = 1; ch.lidS.v += 7; g.sfx('open'); g.sfx('shine'); cam.shake = 0.2; p.pose = 'look'; p.rig.sq.v += 4.5; p.vx = -Math.sin(ax) * 2.5; p.vz = -Math.cos(ax) * 2.5;
