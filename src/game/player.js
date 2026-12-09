@@ -117,7 +117,7 @@ export class Player {
   settle(g, dt, ground, wy) {
     if (this.swim) { this.y = damp(this.y, wy - (g.save.flags.leaf ? 0.2 : 0.33) + Math.sin(g.time * 3) * 0.04, 10, dt); this.vy = 0; this.onGround = false; this.wet = 1; return; }
     this.wet = Math.max(0, this.wet - dt * 0.5);
-    this.vy -= 27 * dt; const gv = g.save.flags.feather ? -1.05 : -1.7; if (this.glide && this.vy < gv) this.vy = damp(this.vy, gv, 14, dt); this.y += this.vy * dt;
+    this.vy -= 27 * dt; const gv = g.save.flags.feather ? -1.05 : -1.7; if (this.glide && this.vy < gv) this.vy = damp(this.vy + 27 * dt, gv, 12, dt); this.y += this.vy * dt;
     if (this.y <= ground) {
       if (!this.onGround && this.vy < -11) g.input.rumble(0.4, 90);
       if (!this.onGround && this.vy < -6) { g.sfx('land'); g.fx.burst('soft', this.x, ground + 0.05, this.z, 6, { speed: 1.6, up: 0.6, col: [0.85, 0.85, 0.7], size: 0.13, life: 0.4, grav: 0 }); this.squash = 1; }

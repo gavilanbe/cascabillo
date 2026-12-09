@@ -19,6 +19,7 @@ function grid(W, H) {
     col(c, i, z0, z1) { for (let j = z0; j <= z1; j++) if (f[j][i] === '.') f[j][i] = c; return m; },
     // reparte decorado por las casillas libres de una altura dada
     scatter(c, n, x0, z0, x1, z1, hc) { for (let k = 0, t = 0; k < n && t < n * 40; t++) { const i = x0 + Math.floor(rnd() * (x1 - x0 + 1)), j = z0 + Math.floor(rnd() * (z1 - z0 + 1)); if (f[j][i] === '.' && h[j][i] !== '#' && (!hc || h[j][i] === hc)) { f[j][i] = c; k++; } } return m; },
+    clear(x0, z0, x1, z1) { for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if ('fgmrTR'.includes(f[j][i])) f[j][i] = '.'; return m; },
     out() { return { h: h.map((r) => r.join('')), f: f.map((r) => r.join('')) }; },
   };
   return m;
@@ -46,7 +47,7 @@ hon.rect(4, 3, 35, 9, 'c').rect(36, 5, 39, 6, 'c')
 const hel = grid(44, 44);
 hel.rect(3, 3, 40, 40, '2').rect(0, 20, 2, 21, '2')
   .rect(3, 3, 7, 6, '#').rect(36, 36, 40, 40, '#').rect(3, 36, 6, 40, '#').rect(20, 3, 26, 5, '#').rect(22, 36, 27, 40, '#')
-  .rect(8, 16, 12, 24, '9').rect(18, 14, 22, 20, '7').rect(27, 18, 31, 24, '5').rect(30, 5, 39, 13, 'a').rect(34, 3, 35, 4, 'a').rect(14, 30, 19, 35, '7')
+  .rect(8, 16, 12, 24, '9').rect(18, 14, 22, 20, '7').rect(27, 18, 31, 24, '5').rect(28, 5, 39, 13, 'a').rect(34, 3, 35, 4, 'a').rect(14, 30, 19, 35, '7')
   .row('p', 0, 5, 20).row('p', 0, 5, 21)
   .put('u', 5, 23).put('u', 29, 21)
   .put('1', 34, 4).put('c', 34, 3).put('s', 32, 8).put('s', 37, 7).put('s', 35, 11)
@@ -54,7 +55,7 @@ hel.rect(3, 3, 40, 40, '2').rect(0, 20, 2, 21, '2')
   .put('s', 15, 10).put('s', 24, 27).put('s', 9, 32).put('x', 14, 24).put('x', 25, 10).put('x', 33, 30).put('i', 30, 33)
   .put('d', 20, 15).put('d', 29, 19).put('d', 38, 12)
   .scatter('T', 9, 3, 3, 40, 40, '2').scatter('f', 70, 3, 3, 40, 40, '2').scatter('g', 30, 3, 3, 40, 40, '2').scatter('m', 10, 3, 3, 40, 40, '2').scatter('r', 5, 3, 3, 40, 40, '2')
-  .scatter('f', 5, 8, 16, 12, 24, '9').scatter('f', 4, 18, 14, 22, 20, '7').scatter('g', 5, 30, 5, 39, 13, 'a').scatter('f', 4, 14, 30, 19, 35, '7');
+  .clear(33, 3, 36, 6).clear(0, 19, 6, 24).scatter('f', 5, 8, 16, 12, 24, '9').scatter('f', 4, 18, 14, 22, 20, '7').scatter('g', 5, 30, 5, 39, 13, 'a').scatter('f', 4, 14, 30, 19, 35, '7');
 
 // ------------------------------------------------------------ La Charca: el agua sube con la llave y deja llegar a las orillas altas
 const cha = grid(44, 40);
@@ -67,7 +68,8 @@ cha.rect(2, 2, 41, 37, '4').rect(5, 5, 38, 34, '1').rect(0, 19, 4, 20, '1').rect
   .put('d', 21, 30).put('d', 31, 10).put('d', 11, 10).put('g', 13, 21).put('g', 31, 24).put('f', 22, 31).put('f', 30, 9)
   .row('p', 21, 22, 0).row('p', 21, 22, 1).row('p', 21, 22, 2).row('p', 21, 22, 3)
   .scatter('T', 12, 2, 2, 41, 4, '4').scatter('T', 8, 2, 35, 41, 37, '4').scatter('T', 5, 39, 5, 41, 34, '4').scatter('T', 5, 2, 5, 4, 34, '4')
-  .scatter('f', 24, 2, 2, 41, 37, '4').scatter('g', 26, 2, 2, 41, 37, '4').scatter('m', 8, 2, 2, 41, 37, '4').scatter('r', 5, 2, 2, 41, 37, '4');
+  .scatter('f', 24, 2, 2, 41, 37, '4').scatter('g', 26, 2, 2, 41, 37, '4').scatter('m', 8, 2, 2, 41, 37, '4').scatter('r', 5, 2, 2, 41, 37, '4')
+  .clear(20, 15, 24, 19).clear(20, 0, 23, 4).put('g', 20, 19).put('g', 24, 15);
 
 // ------------------------------------------------------------ La Madriguera
 const mad = grid(30, 66);
@@ -110,7 +112,7 @@ export const ZONES2 = {
     env: forestEnv([0.36, 0.62, 0.5], { fogP: [14, 76, 0.93], grade: [0.97, 1.03, 0.98], amb: [0.74, 0.86, 0.78] }), cam: { dist: 7.6, pitch: 0.5 },
     spawns: { west: [5, 42, PI / 2] }, exits: [{ x0: -2, x1: 1.3, z0: 40, z1: 44, to: 'claro', spawn: 'east' }],
     rays: [{ x: 20, z: 40, y: 6.75, r: 2.4, h: 14 }, { x: 69, z: 18, y: 7.5, r: 3.4, h: 16 }, { x: 40, z: 34, y: 5.25, r: 2, h: 12 }],
-    arena: [60, 10, 80, 28],
+    arena: [56, 10, 80, 28],
     tick(g, st) { if (!g.save.flags.helechal_g1 && cleared(g, this.arena) && !g.player.busy) st.openGate(g, 1); },
   }),
   charca: Object.assign(cha.out(), {

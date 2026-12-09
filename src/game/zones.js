@@ -134,8 +134,8 @@ export const ZONES = {
       '............pp............',
       '............pp............',
     ],
-    spawns: { south: [26, 64.5, Math.PI], mouth: [26, 17.5, 0], east: [47, 38, -Math.PI / 2] },
-    exits: [{ x0: 23, x1: 29, z0: 66.8, z1: 70, to: 'claro', spawn: 'north' }, { x0: 24.4, x1: 27.6, z0: 13, z1: 15.7, to: 'tocon', spawn: 'south', need: 'sealOpen' }, { x0: 50.7, x1: 54, z0: 36, z1: 40, to: 'charca', spawn: 'west' }],
+    spawns: { south: [26, 64.5, Math.PI], mouth: [26, 17.5, 0], east: [47, 40, -Math.PI / 2] },
+    exits: [{ x0: 23, x1: 29, z0: 66.8, z1: 70, to: 'claro', spawn: 'north' }, { x0: 24.4, x1: 27.6, z0: 13, z1: 15.7, to: 'tocon', spawn: 'south', need: 'sealOpen' }, { x0: 50.7, x1: 54, z0: 38, z1: 42, to: 'charca', spawn: 'west' }],
     falls: [{ x: 4.1, z: 39, dir: Math.PI / 2, y0: 1.35, y1: 6.4, w: 2.4 }],
     rays: [{ x: 26, z: 19, y: 2.25, r: 3.2, h: 20 }, { x: 12, z: 52, y: 1.5, r: 2.4, h: 16 }, { x: 40, z: 50, y: 1.5, r: 2, h: 15 }],
     build(w, set, rnd) {

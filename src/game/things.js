@@ -43,6 +43,8 @@ export class PushBlock {
       return;
     }
     const dx = this.x - p.x, dz = this.z - p.z, d = Math.hypot(dx, dz) || 1;
+    // si se queda atascada y la bellota se aleja, vuelve a su sitio
+    if (d > 22 && !this.onPlate && (this.x !== this.home.x || this.z !== this.home.z)) { this.x = this.solid.x = this.home.x; this.z = this.solid.z = this.home.z; this.y = g.world.hAt(this.x, this.z); }
     const push = d < this.r + p.r + 0.16 && p.onGround && p.state === 'idle' && !p.busy && (p.vx * dx + p.vz * dz) / d > 1.6;
     this.pushT = push ? this.pushT + dt : 0; p.pushing = push ? 1 : p.pushing;
     if (this.pushT > 0.3) { this.pushT = 0; const ax = Math.abs(dx) > Math.abs(dz); this.shove(g, ax ? Math.sign(dx) : 0, ax ? 0 : Math.sign(dz)); }
@@ -184,29 +186,30 @@ const toadBody = () => {
   const skin = (x, y, z, t, a, nx, ny) => { if (ny < -0.3 || (z > 0.34 && y < 0.3 && Math.abs(x) < 0.4)) return [0.9, 0.86, 0.6, 1]; const w = Math.sin(x * 23) * Math.sin(z * 19 + y * 9) > 0.72 ? 0.78 : 1, k = (0.62 + 0.4 * ny) * w; return [0.36 * k, 0.6 * k, 0.24 * k, 1]; };
   const mb = new MB().lathe([[0.001, 0], [0.5, 0.02], [0.72, 0.22], [0.74, 0.46], [0.6, 0.72], [0.36, 0.88], [0.001, 0.92]], 11, { warp: (x, y, z) => [x * 1.08, y, z * 0.96 + y * 0.12], color: skin });
   for (const s of [-1, 1]) {
-    mb.add(new MB().lathe(sph(0.17, 0.17, 4), 8, { color: skin }), M4.trs(s * 0.3, 0.9, 0.22));
+    mb.add(new MB().lathe(sph(0.21, 0.2, 4), 8, { color: skin }), M4.trs(s * 0.32, 0.9, 0.24));
     mb.add(new MB().lathe(sph(0.26, 0.13, 4), 7, { color: skin }), M4.trs(s * 0.62, 0.12, 0.3, s * 0.5, 0, 0, 1, 1, 1.5));
     mb.add(new MB().lathe(sph(0.3, 0.2, 4), 7, { color: skin }), M4.trs(s * 0.62, 0.2, -0.3, 0, 0, 0, 1, 1, 1.5));
   }
+  mb.add(new MB().lathe(sph(0.5, 0.022, 3), 9, { color: flat([0.13, 0.2, 0.08, 1]) }), M4.trs(0, 0.55, 0.57, 0, 0.3, 0, 1.1, 1, 0.5));
   return mb;
 };
-const toadEye = () => { const mb = new MB().lathe(sph(0.115, 0.115, 4), 8, { color: flat([1, 0.86, 0.3, 1]) }); return mb.add(new MB().lathe(sph(0.05, 0.085, 3), 6, { color: flat([0.05, 0.05, 0.06, 1]) }), M4.trs(0, 0, 0.08)); };
-const toadLid = () => new MB().lathe(sph(0.13, 0.13, 4), 8, { arc: PI, color: flat([0.4, 0.5, 0.2, 1]) });
+const toadEye = () => { const mb = new MB().lathe(sph(0.16, 0.16, 5), 8, { color: flat([1, 0.86, 0.3, 1]) }); return mb.add(new MB().lathe(sph(0.1, 0.045, 3), 7, { color: flat([0.05, 0.05, 0.06, 1]) }), M4.trs(0, 0, 0.125)); };
+const toadLid = () => new MB().lathe(sph(0.175, 0.175, 4), 8, { arc: PI, color: flat([0.4, 0.5, 0.2, 1]) });
 const toadSac = () => new MB().lathe(sph(0.3, 0.26, 5), 9, { color: (x, y, z, t, a, nx, ny) => { const k = 0.8 + 0.2 * ny; return [0.96 * k, 0.9 * k, 0.62 * k, 1]; } });
 const toadPad = () => { const mb = new MB(); mb.lathe([[0.001, 0.0], [0.5, 0.03], [0.56, 0.0], [0.001, -0.03]], 9, { arc: TAU * 0.9, color: (x, y, z, t) => [0.26 + 0.2 * t, 0.56 + 0.16 * t, 0.2, 1] }); return mb.lathe(sph(0.09, 0.07, 3), 6, { cy: 0.07, color: flat([1, 0.8, 0.9, 1]) }); };
 export class Toad extends Npc {
   constructor(s, g) { super(s, g, 'toad'); this.r = 1.0; this.hy = 1.35; this.headF = 0.3; this.bl = 2; }
   draw(g) {
     const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT, br = Math.sin(T * 1.9);
-    let sy = 1 + br * 0.025, lean = 0, hop = 0, sac = 0.25 + 0.2 * Math.max(0, br) + talk * (0.5 + 0.4 * Math.sin(T * 17)), lid = 0.3;
+    let sy = 1 + br * 0.025, lean = 0, hop = 0, sac = 0.25 + 0.2 * Math.max(0, br) + talk * (0.5 + 0.4 * Math.sin(T * 17)), lid = 0.08;
     if (e === 'puff') { const k = Math.sin(clamp(et / 0.9, 0, 1) * PI); sac += k * 0.9; sy += k * 0.08; } else if (e === 'lean') lean = 0.2 * smooth(0, 0.4, et);
     else if (e === 'hop') hop = Math.abs(Math.sin(et * 7)) * 0.32 * Math.exp(-et * 1.4); else if (e === 'no') lean = -0.1; else if (e === 'laugh') { sy += Math.sin(et * 20) * 0.04 * Math.exp(-et); sac += 0.4 * Math.exp(-et); lid = 0.7; }
     this.bl -= g.dt || 0; if (this.bl < -0.14) this.bl = 1.5 + Math.random() * 3; if (this.bl < 0) lid = 1;
     const M = M4.trs(this.x, this.y + hop, this.z, this.yaw, lean, 0, 1.25 / Math.sqrt(sy), 1.25 * sy, 1.25 / Math.sqrt(sy));
     g.r.draw(kit(g, 'toad', toadBody), m, M);
     g.r.draw(kit(g, 'toadSac', toadSac), m, M4.mul(M, M4.trs(0, 0.3, 0.5, 0, 0, 0, 0.5 + sac * 0.5, 0.42 + sac * 0.5, 0.4 + sac * 0.6)));
-    for (const s of [-1, 1]) { g.r.draw(kit(g, 'toadEye', toadEye), m, M4.mul(M, M4.trs(s * 0.3, 0.95, 0.3, s * 0.25, -0.1, 0))); g.r.draw(kit(g, 'toadLid', toadLid), m, M4.mul(M, M4.trs(s * 0.3, 0.95, 0.3, s * 0.25, -1.5 + lid * 1.35, 0, 1, 1, 1))); }
-    g.r.draw(kit(g, 'toadPad', toadPad), m, M4.mul(M, M4.trs(0, 0.93, -0.2, 0.4, -0.3, 0.06, 0.72)));
+    for (const s of [-1, 1]) { g.r.draw(kit(g, 'toadEye', toadEye), m, M4.mul(M, M4.trs(s * 0.32, 0.98, 0.36, s * 0.3, -0.12, 0))); g.r.draw(kit(g, 'toadLid', toadLid), m, M4.mul(M, M4.trs(s * 0.32, 0.98, 0.36, s * 0.3, -1.5 + lid * 1.35, 0, 1, 1, 1))); }
+    g.r.draw(kit(g, 'toadPad', toadPad), m, M4.mul(M, M4.trs(0.1, 0.98, -0.28, 0.4, -0.5, 0.1, 0.5)));
     g.shadow(this.x, this.z, 1.3);
   }
 }
