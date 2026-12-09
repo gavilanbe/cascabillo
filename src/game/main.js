@@ -155,7 +155,7 @@ export class Game {
       const ya = p.yaw, w1 = [p.x + Math.sin(ya + 0.5) * 3.1, p.y + 1.1, p.z + Math.cos(ya + 0.5) * 3.1]; cam.cine = { e: fit(g, w1, [p.x, p.y + 0.5, p.z]), t: [p.x, p.y + 0.5, p.z] };
       yield; yield; aim(); g.sfx('hop'); yield* tween(g, 0.7, (k, l) => { aim(); ir[2] = lerp(0, 2.1, l * l); }); ir[2] = 9;
       yield* tween(g, 0.9, (k, l) => { p.poseT = l; }); p.pose = 'look'; p.capOff = 0.999; yield 0.15;
-      yield* tween(g, 0.3, (k, l) => { p.capOff = 0.999 * (1 - l * l); }); p.capOff = 0; p.capHit = 1; p.rig.sq.v -= 6; g.sfx('bonk'); g.sfx('land'); cam.shake = 0.12; g.input.rumble(0.4, 90);
+      yield* tween(g, 0.3, (k, l) => { p.capOff = 0.999 * (1 - l * l); }); p.capOff = 0; p.capHit = 0; p.rig.sq.v -= 6; g.sfx('bonk'); g.sfx('land'); cam.shake = 0.12; g.input.rumble(0.4, 90);
       g.fx.burst('soft', p.x, p.y + 0.9, p.z, 6, { speed: 1.6, up: 0.4, col: [0.9, 0.85, 0.7], size: 0.14, life: 0.4, grav: 0 }); p.pose = 'surprise'; p.poseAt = g.time; yield 0.6;
       p.pose = null; cam.cine = null; cam.snap(p, g.world.def.cam); g.ui.barsT = 0; g.ui.hudT = 1; p.frozen = false;
     })(this));
