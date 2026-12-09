@@ -1,7 +1,7 @@
 // La historia: diálogos, escenas y lo que pasa en cada zona.
 import { clamp, lerp, smooth, TAU } from '../engine/math.js';
 import { Weevil } from './enemies.js';
-import { Pickup, HeartContainer, Jay, Sprout, Lore } from './entities.js';
+import { Pickup, HeartContainer, Jay, Sprout, Lore, Chest, Gate } from './entities.js';
 import { JINGLES, SONGS } from './music.js';
 import { ZONES } from './zones.js';
 
@@ -15,7 +15,19 @@ const SIS = {
   arroyo3: ['Roncha', 'Era la más gorda.| Decía que iba a ser *viga*.'],
   tocon1: ['Nuez', 'Se reían de su nombre.| Ella también.'],
   tocon2: ['Cardo', 'Rodó hasta aquí ella sola.| Siempre fue *la valiente*.'],
-}, SISTERS = 7;
+  hondonada1: ['Jara', 'Se tiró cuesta abajo *por gusto*.| Llegó la primera a todas partes.'],
+  hondonada2: ['Retama', 'Se escondió detrás de un tronco.| Era buenísima escondiéndose.'],
+  helechal1: ['Malva', 'Quería ver el bosque desde arriba.| Lo vio.'],
+  charca1: ['Junco', 'Aprendió a flotar antes que a rodar.| No le sirvió de mucho.'],
+  madriguera1: ['Trufa', 'Decía que debajo de la tierra se oye ~crecer~.'],
+}, SISTERS = 12;
+const RINGS2 = {
+  hondonada1: ['Un surco viejo, liso de tanto usarlo.| Por aquí bajaban rodando las bellotas *antes de que hubiese gorgojos*.'],
+  helechal1: ['Un hilo de araña, tenso como una cuerda.| Sube hasta donde no llega una hoja.', 'Algo con alas *sí* llegaría.'],
+  charca1: ['Marcas de agua en la piedra, una encima de otra.| La charca ha estado ~más alta~.'],
+  madriguera1: ['Arañazos en la pared.| Alguien cavó esto *hacia dentro*, con prisa.'],
+  madriguera2: ['El agua está quieta y muy abajo.| Tiene que haber una llave.'],
+};
 const RINGS = {
   tocon3: ['Un anillo ancho, de año de lluvias.| Este tocón fue roble, y daba sombra a *medio bosque*.', 'De una de sus bellotas salió la Encina.'],
   tocon2: ['Un anillo negro.| *El año del rayo.*', 'Los árboles no caen de golpe.| Se van quedando huecos.'],
@@ -58,6 +70,7 @@ function* convEnd(g) {
 function* fade(g, to, dur, col = [0, 0, 0]) { const from = g.r.fade; g.r.fadeC = col; yield* tween(g, dur, (k) => { g.r.fade = lerp(from, to, k); }); }
 const oback = (t) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
 const ITEM = {
+  amber: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m, { tint: [1.5, 0.95, 0.35, 1] }),
   heart: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m),
   samara: (gg, m) => { gg.r.draw(gg.G.samara.seed, gg.mats.twig, m); gg.r.draw(gg.G.samara.wing, gg.mats.plain, m); },
 };
@@ -86,10 +99,10 @@ export class Story {
       p.y = g.world.hAt(p.x, p.z); g.sfx('land'); p.squash = 1; c.yaw = PI; c.snap(p, zc); }
     yield 0.25;
     g.cam.yaw = PI; g.cam.cine = null; ui.barsT = 0; ui.hudT = 1; p.frozen = false; g.save.flags.intro = 1; ui.showZone(g.world.def.name); g.saveGame();
-    yield 1.2; ui.toast = { t: 0, w: 520, items: [['W A S D', 'Mover'], ['K', 'Rodar'], ['Q E', 'Cámara']] };
+    yield 1.2; ui.toast = { t: 0, w: 700, items: [['W A S D', 'Mover'], ['Espacio', 'Saltar'], ['K', 'Rodar'], ['Q E', 'Cámara']] };
   }
   // ------------------------------------------------------------ vecinos
-  talk(g, npc) { g.run(npc.type === 'snail' ? this.snail(g, npc) : this.shroom(g, npc)); }
+  talk(g, npc) { g.run(npc.type === 'snail' ? this.snail(g, npc) : npc.type === 'toad' ? this.toad(g, npc) : this.shroom(g, npc)); }
   *snail(g, n) {
     const f = g.save.flags, N = 'Doña Calma', o = { voice: 'talkLow', cps: 30, accent: '#4c7a12' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
     yield* convStart(g, n);
@@ -112,17 +125,79 @@ export class Story {
   *shroom(g, n) {
     const f = g.save.flags, N = 'Níscalo', s = g.save, o = { voice: 'talkHigh', cps: 58, accent: '#c2500e' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
     yield* convStart(g, n);
-    if (f.shopHeart && !f.shroomTale) { f.shroomTale = 1; yield* L('No me queda nada que vender.| Pero charlar, charlo ~de maravilla~.', { shot: 'npc', emote: 'laugh', react: 'nod' }); yield* L('Crecí encima de una de tus hermanas, ¿sabes?', { shot: 'close', emote: 'lean', react: 'surprise' }); yield* L('No se lo tengas en cuenta al hambre.| De algo hay que ~brotar~.', { shot: 'two', emote: 'no', react: 'sad' }); }
-    else if (f.shopHeart) yield* L('De algo hay que brotar.| Tú también, cuando te toque.', { shot: 'npc', emote: 'laugh', react: 'nod' });
-    else {
-      if (!f.metShroom) { f.metShroom = 1; yield* L('^¡Rocío!^| ¡Compro rocío fresco, del de *esta mañana*!', { shot: 'two', emote: 'hop', react: 'surprise' }); }
-      const r = yield* L('Por *30 gotas* te doy una Gota de Savia.| Te hace más… ~tú~.', { shot: 'close', emote: 'lean', react: 'think', choice: ['Trato', 'Luego'] });
-      if (r === 0) {
-        if (s.dew >= 30) { s.dew -= 30; f.shopHeart = 1; n.emote = 'hop'; n.emoteT = 0; yield* this.give(g, 'heart', 'Gota de Savia', null); g.conv.last = null; yield* L('Un placer.| El rocío no se fía, pero ~se disfruta~.', { shot: 'two', emote: 'laugh', react: 'brave' }); }
-        else yield* L(`Te faltan *${30 - s.dew}*.| Siega la hierba alta: siempre guarda alguna.`, { shot: 'npc', emote: 'no', react: 'sad' });
-      } else yield* L('Aquí estaré.| ¡No me muevo mucho!', { shot: 'npc', emote: 'laugh', react: 'nod' });
-    }
+    if (!f.metShroom) { f.metShroom = 1; yield* L('^¡Rocío!^| ¡Compro rocío fresco, del de *esta mañana*!', { shot: 'two', emote: 'hop', react: 'surprise' }); }
+    else if (f.shopHeart && !f.shroomTale) { f.shroomTale = 1; yield* L('Crecí encima de una de tus hermanas, ¿sabes?', { shot: 'close', emote: 'lean', react: 'surprise' }); yield* L('No se lo tengas en cuenta al hambre.| De algo hay que ~brotar~.', { shot: 'two', emote: 'no', react: 'sad' }); }
+    yield* this.shop(g, L, [
+      { k: 'shopHeart', name: 'Gota de Savia', price: 30, heart: true, after: 'Un placer.| El rocío no se fía, pero ~se disfruta~.' },
+      { k: 'sharp', name: 'Piedra de afilar', price: 60, sub: 'La hoja corta más', after: 'Pásala despacio.| A ella le gusta que la mimen.' },
+    ], 'Por un poco de rocío te doy algo que te hace más… ~tú~.', 'De algo hay que brotar.| Tú también, cuando te toque.');
     yield* convEnd(g); g.saveGame();
+  }
+  // La tienda: lo que quede por vender, con su precio en rocío.
+  *shop(g, L, wares, pitch, empty) {
+    const s = g.save, f = s.flags, n = g.conv.n, list = wares.filter((w) => !f[w.k]);
+    if (!list.length) { yield* L(empty, { shot: 'npc', emote: 'laugh', react: 'nod' }); return; }
+    const r = yield* L(pitch, { shot: 'close', emote: 'lean', react: 'think', choice: [...list.map((w) => `${w.name} · ${w.price}`), 'Luego'] }), w = list[r];
+    if (!w) { yield* L('Aquí estaré.| ¡No me muevo mucho!', { shot: 'npc', emote: 'laugh', react: 'nod' }); return; }
+    if (s.dew < w.price) { yield* L(`Te faltan *${w.price - s.dew}* gotas.| Siega la hierba alta: siempre guarda alguna.`, { shot: 'npc', emote: 'no', react: 'sad' }); return; }
+    s.dew -= w.price; f[w.k] = 1; n.emote = 'hop'; n.emoteT = 0; g.sfx('dew');
+    if (w.heart) { yield* this.give(g, 'heart', 'Gota de Savia', null); g.conv.last = null; }
+    else { g.audio.jingle(JINGLES.small); g.sfx('shine'); g.ui.banner = { kind: 'item', title: w.name, sub: w.sub, t: 0, d: 3.2 }; g.player.pose = 'brave'; g.player.poseAt = g.time; yield 1.2; }
+    yield* L(w.after, { shot: 'two', emote: 'laugh', react: 'brave' });
+  }
+  *toad(g, n) {
+    const f = g.save.flags, N = 'Don Sapo', o = { voice: 'talkLow', cps: 36, accent: '#2f7a4a' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
+    yield* convStart(g, n);
+    if (!f.metToad) {
+      f.metToad = 1; yield* L('~Croa~.| Una bellota que nada.| Lo he visto *todo*.', { shot: 'two', emote: 'puff', react: 'surprise' });
+      yield* L('Esta charca tiene una llave.| La gira quien quiere *subir*.', { shot: 'close', emote: 'lean', react: 'think', look: [47, 4, 37] });
+      yield* L('Arriba, al norte, hay una madriguera.| Yo no entro.| Hay algo ahí dentro que ~rueda~.', { shot: 'npc', emote: 'no', react: 'sad' });
+    } else if (f.bigDead && !f.toadThanks) { f.toadThanks = 1; yield* L('Ya no se oye rodar ahí arriba.| ^¡Croa!^| Invita la casa… es broma.', { shot: 'two', emote: 'laugh', react: 'brave' }); }
+    yield* this.shop(g, L, [
+      { k: 'feather', name: 'Pluma de arrendajo', price: 40, sub: 'Planeas más lejos', after: 'Se le cayó al azul ese.| Átatela a la hoja y verás.' },
+      { k: 'wax', name: 'Cera de abeja', price: 50, sub: 'El sombrero perdona más', after: 'Encera bien el sombrero.| Lo que te tiren, ~resbala~.' },
+      { k: 'shopHeart2', name: 'Gota de Savia', price: 45, heart: true, after: 'Savia de sauce.| Sabe a charca, pero alimenta.' },
+    ], 'Tengo género.| Rocío por delante.', 'Lo he vendido todo.| Ahora sólo vendo ~opiniones~.');
+    yield* convEnd(g); g.saveGame();
+  }
+  // Las raíces que cierran el Tocón: piden las tres lágrimas de ámbar.
+  seal(g, e) {
+    g.run((function* (st) {
+      const p = g.player, f = g.save.flags, n = f.ambers || 0; p.frozen = true;
+      if (n < 3) {
+        yield* say(g, null, '', 'Raíces trenzadas, cerradas como un puño.| Tienen *tres huecos*, del tamaño de una lágrima.');
+        if (n) yield* say(g, null, '', `Llevas *${n} de 3*.`);
+        p.frozen = false;
+        if (!f.sealHint) { f.sealHint = 1; yield* st.leafSays(g, [['Ámbar.| Lo lloró el tocón cuando lo partió el rayo.', 'sad'], ['Una lágrima rodó *cuesta abajo*, al oeste del Claro.| Otra se la subieron las arañas al helechal del este.', 'think'], ['Y la tercera se la tragó la charca, arroyo abajo.| Venga.| No me mires a mí, yo ~cuelgo~.', 'brave']]); }
+        g.saveGame(); return;
+      }
+      g.ui.barsT = 1; p.pose = 'get';
+      for (let k = 0; k < 3; k++) { g.sfx('shine'); g.sfx('click'); const x = st.sealGate.x + (k - 1) * 1.1; g.fx.burst('spark', x, st.sealGate.y + 1.7, st.sealGate.z + 0.5, 14, { speed: 2.4, up: 2, col: [[1, 0.8, 0.3], [1, 0.95, 0.6]], size: 0.24, life: 0.7, grav: 2 }); g.ring(x, st.sealGate.y + 0.1, st.sealGate.z + 0.6, 2, [1, 0.8, 0.3]); yield 0.45; }
+      f.sealOpen = 1; e.dead = true; p.pose = null; g.ui.barsT = 0; p.frozen = false;
+      yield* st.revealGate(g, st.sealGate, 0.1);
+      yield* st.leafSays(g, [['Ahí lo tienes.| La casa de tu abuela.', 'look'], ['Entra tú primero.| Yo voy… ~contigo~, qué remedio.', 'brave']]);
+    })(this));
+  }
+  openGate(g, n) {
+    const id = g.world.def.id, f = g.save.flags; if (f[id + '_g' + n]) return; f[id + '_g' + n] = 1;
+    const gate = g.ents.find((e) => e.id === n && e.set); if (gate) g.run(this.revealGate(g, gate, 0.7));
+  }
+  // El Gran Bicho Bola, portero de la Madriguera.
+  *bigStart(g) {
+    const p = g.player, b = this.big, ui = g.ui; p.frozen = true; p.lock = null; ui.barsT = 1; g.audio.play(null, 0.4);
+    cine(g, [b.x + 3.5, b.y + 2.2, b.z + 8], [b.x, b.y + 1.2, b.z]); yield 0.5;
+    yield* cineTo(g, [b.x + 2.2, b.y + 1.5, b.z + 5.2], [b.x, b.y + 1.0, b.z], 1.4);
+    b.st = 'rest'; b.t = 0; b.jump = 1; g.sfx('bonk'); g.sfx('alert'); g.cam.shake = 0.3; yield 0.8;
+    ui.banner = { title: 'El Gran Bicho Bola', sub: 'Portero de la Madriguera', t: 0, d: 3 }; g.audio.jingle(JINGLES.boss); yield 2.2;
+    g.cam.cine = null; ui.barsT = 0; ui.boss = b; p.frozen = false; g.audio.play(SONGS.jefa, 0.3);
+    if (!g.save.flags.bigHint) { g.save.flags.bigHint = 1; ui.toast = { t: 0, w: 640, items: [['L', 'Sombrero, justo a tiempo'], ['J (mantén)', 'Vendaval']] }; }
+  }
+  *bigEnd(g, b) {
+    const p = g.player, f = g.save.flags, w = g.world; f.bigDead = 1; g.ui.boss = null; g.audio.play(null, 0.5); yield 1.2; while (p.frozen) yield;
+    p.frozen = true; g.ui.barsT = 1; const x = 30, z = 8, y = w.hAt(x, z);
+    cine(g, [x + 2.5, y + 2.6, z + 7], [x, y + 0.8, z]); yield 0.5;
+    const ch = g.spawn(new Chest({ x, y, z }, g, 'madriguera_a', 'amber')); g.sfx('poof'); g.audio.jingle(JINGLES.secret); g.fx.burst('soft', x, y + 0.5, z, 16, { speed: 3, up: 2.5, col: [0.9, 0.85, 0.7], size: 0.4, life: 0.7, grav: 0, drag: 3 }); g.ring(x, y + 0.1, z, 5, [1, 0.85, 0.4]);
+    yield 1.6; g.cam.cine = null; g.ui.barsT = 0; p.frozen = false; g.audio.play(SONGS[w.def.song], 1); g.saveGame();
   }
   // Una cáscara: la primera vez se la cuenta y se la nombra.
   husk(g, h) {
@@ -134,7 +209,7 @@ export class Story {
         yield* say(g, null, '', 'Suena a ~hueco~.');
         f['h_' + h.hid] = 1; f.husks = Object.keys(SIS).filter((q) => f['h_' + q]).length; g.ui.banner = { title: S[0], sub: `Hermana · ${f.husks} de ${SISTERS}`, t: 0, d: 3.4 }; g.audio.jingle(JINGLES.small); yield 0.7;
         yield* say(g, null, '', S[1]);
-        if (f.husks === SISTERS) yield* say(g, null, '', 'Siete.| Ya están *todas contadas*.');
+        if (f.husks === SISTERS) yield* say(g, null, '', 'Doce.| Ya están *todas contadas*.');
         yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; g.ui.barsT = 0; g.saveGame();
       } else yield* say(g, null, '', S ? `*${S[0]}.*| Suena a ~hueco~.` : 'Suena a ~hueco~.');
       p.pose = null; p.frozen = false;
@@ -149,6 +224,7 @@ export class Story {
     p.pose = null; yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; g.ui.barsT = 0; p.frozen = false;
   }
   lore(g, e) {
+    if (e.lid === 'seal') return this.seal(g, e);
     g.run((function* () {
       const p = g.player, f = g.save.flags, cam = g.cam; p.frozen = true;
       if (e.lid === 'encina') {
@@ -156,9 +232,9 @@ export class Story {
         g.ui.barsT = 0.55; p.yaw = 0; p.pose = 'look'; yield* cineTo(g, [p.x + 4.2, p.y + 2.2, p.z - 7.5], [24, 8.5, 44], 0.9);
         if (!f.leaf) { yield* E('Hija.| Qué bien que ~ruedes~.'); yield* E('Yo no puedo ir contigo.| Los árboles sólo sabemos *esperar*.', 'sad'); yield* E('Pero tengo una hoja que tampoco quiso irse.| Al oeste, en la raíz alta.| Pídesela.', 'nod'); }
         else if (!f.encina2) { f.encina2 = 1; yield* E('La llevas.| Bien.| Es terca, pero ~corta~.', 'brave'); yield* E('Si ves cáscaras por el camino, *cuéntalas*.| Tenían nombre.| Yo me los sé todos.', 'sad'); }
-        else { yield* E('El tocón del norte fue mi madre.| No le tengas miedo a lo que quede de ella.'); if (f.husks) yield* E(f.husks >= SISTERS ? 'Las siete.| Ya puedo dejar de repetirlas por las noches.' : `Llevas contadas *${f.husks}*.| Gracias.`, 'nod'); }
+        else { yield* E('El tocón del norte fue mi madre.| No le tengas miedo a lo que quede de ella.'); if (!f.sealOpen) yield* E('Lloró ámbar tres veces antes de callarse.| Sus raíces sólo se abren a *sus lágrimas*.', 'think'); if (f.husks) yield* E(f.husks >= SISTERS ? 'Las doce.| Ya puedo dejar de repetirlas por las noches.' : `Llevas contadas *${f.husks}*.| Gracias.`, 'nod'); }
         p.pose = null; yield* cineTo(g, back.e, back.t, 0.5); cam.cine = null; g.ui.barsT = 0;
-      } else for (const t of RINGS[e.lid] || []) yield* say(g, null, '', t);
+      } else for (const t of RINGS[e.lid] || RINGS2[e.lid] || []) yield* say(g, null, '', t);
       p.frozen = false; g.saveGame();
     })());
   }
@@ -182,7 +258,7 @@ export class Story {
     const back = cam.cine ? null : { e: cam.eye.slice(), t: cam.target.slice() };
     p.yaw = yaw; ui.barsT = 1; p.pose = 'prep'; g.sfx('windup');
     yield* cineTo(g, [p.x + fx * 3.5, p.y + 1.05, p.z + fz * 3.5], [p.x, p.y + 0.95, p.z], 0.4);
-    if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; ui.heartPulse = 1; } else if (kind === 'samara') s.flags.samara = 1;
+    if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; ui.heartPulse = 1; } else if (kind === 'samara') s.flags.samara = 1; else if (kind === 'amber') s.flags.ambers = (s.flags.ambers || 0) + 1;
     p.holdItem = ITEM[kind] || null; p.holdK = 0; p.pose = 'get'; p.rig.sq.v += 6; g.sfx('shine'); g.r.fadeC = [1, 0.97, 0.85]; g.r.fade = 0.55;
     const gy = p.y + (kind === 'leaf' ? 1.78 : 1.85), ox = kind === 'leaf' ? 0.44 : 0; g.itemGlow = { x: p.x + ox * Math.cos(yaw) - fx * 0.25, y: gy, z: p.z - ox * Math.sin(yaw) - fz * 0.25, k: 0 };
     g.fx.burst('spark', p.x, gy, p.z, 24, { speed: 4.5, up: 1.5, col: [[1, 0.9, 0.5], [1, 1, 0.85]], size: 0.3, life: 0.6, grav: 1.5, drag: 3 }); g.ring(p.x, p.y + 0.06, p.z, 5, [1, 0.85, 0.4]);
@@ -233,6 +309,7 @@ export class Story {
       if (ITEM[ch.content]) {
         ch.item = ITEM[ch.content]; yield* tween(g, 0.75, (k) => { ch.itemY = lerp(0.5, 2.0, k); ch.itemS = lerp(0.2, 1, k); }); yield 0.2; ch.item = null;
         if (ch.content === 'samara') { yield* st.give(g, 'samara', 'Sámara', 'Vuela y vuelve'); yield* say(g, null, '', 'La semilla con ala del arce.| Fija lo que quieras alcanzar y lánzala: *gira, golpea y regresa*.'); g.ui.toast = { t: 0, items: [['Mayús', 'Fijar'], ['I', 'Lanzar']] }; }
+        else if (ch.content === 'amber') { yield* st.give(g, 'amber', 'Lágrima de Ámbar', `${(g.save.flags.ambers || 0) + 1} de 3`); yield* say(g, null, '', g.save.flags.ambers >= 3 ? 'Las tres.| Pesan poco, para lo que costó llorarlas.| *Las raíces del Tocón esperan.*' : 'Resina vieja, tibia todavía.| Dentro hay una burbuja de aire de otro otoño.'); }
         else yield* st.give(g, 'heart', 'Gota de Savia', null);
       } else { g.audio.jingle(JINGLES.small); for (let k = 0; k < 4; k++) { g.spawn(new Pickup(ch.x, ch.y + 0.8, ch.z, 'dew5')); g.sfx('dew'); yield 0.1; } p.pose = null; yield 0.6; }
       ch.glowT = 0.2; p.pose = null; yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; ui.barsT = 0;
@@ -251,6 +328,11 @@ export class Story {
   onEnter(g, id) {
     const f = g.save.flags, w = g.world; this.jay = null; this.bossIntro = false;
     if (id === 'claro' && !g.epilogue) g.spawn(new Lore({ x: 24, y: w.hAt(24, 37.4), z: 37.4 }, g, 'encina', { prompt: 'Escuchar', r: 1.7, quiet: true }));
+    if (id === 'arroyo' && !g.epilogue) {
+      this.sealGate = g.spawn(new Gate({ x: 25, y: w.hAt(26, 16.2), z: 16.2 }, g, 9, !!f.sealOpen)); if (f.sealOpen) this.sealGate.open = 1;
+      if (!f.sealOpen) g.spawn(new Lore({ x: 26, y: w.hAt(26, 18.2), z: 18.2 }, g, 'seal', { prompt: 'Mirar', r: 1.3 }));
+    }
+    if (id === 'madriguera') { this.big = g.ents.find((e) => e.big); this.bigIntro = false; if (f.bigDead) g.spawn(new Chest({ x: 30, y: w.hAt(30, 8), z: 8 }, g, 'madriguera_a', 'amber')); }
     if (id === 'tocon') {
       this.gate1 = g.ents.find((e) => e.id === 1 && e.set); this.gate2 = g.ents.find((e) => e.id === 2 && e.set); this.boss = g.ents.find((e) => e.boss);
       if (f.gate1) this.gate1.set(g, true, true); if (f.bell_1) this.gate2.set(g, true, true);
@@ -262,6 +344,12 @@ export class Story {
     if (id === 'claro' && !f.leaf && !f.brambleHint && p.z < 9.2) { f.brambleHint = 1; g.run((function* () { p.frozen = true; yield* say(g, null, '', 'Zarzas.| A manos desnudas, *ni lo intentes*.'); p.frozen = false; })()); }
     if (id === 'arroyo' && f.leaf && !f.lfArroyo && !p.frozen && !g.cam.cine) { f.lfArroyo = 1; g.run(this.leafSays(g, [['El arroyo.| Yo lo veía desde arriba.| Desde aquí abajo es más… ~mojado~.', 'look'], ['Las hojas flotamos.| Las bellotas, *según*.', 'surprise']])); }
     if (id === 'tocon' && f.leaf && !f.lfTocon && !p.frozen && !g.cam.cine) { f.lfTocon = 1; g.run(this.leafSays(g, [['Huele a serrín viejo.', 'look'], ['Este tocón fue la madre de la Encina.| La partió un rayo antes de que tú fueses flor.', 'sad'], ['Ahora dentro vive otra madre.| A ver qué opina de las visitas.', 'brave']])); }
+    const aside = (zone, flag, lines, toast) => { if (id === zone && f.leaf && !f[flag] && !p.frozen && !g.cam.cine) { f[flag] = 1; if (toast) g.ui.toast = toast; g.run(this.leafSays(g, lines)); } };
+    aside('hondonada', 'lfHon', [['Cuesta abajo.| Lo tuyo.', 'look'], ['Hazte una bola y *no frenes*.| Lo podrido se aparta solo.', 'brave']], { t: 0, w: 620, items: [['K (mantén)', 'Rodar en bola'], ['Espacio', 'Saltar']] });
+    aside('helechal', 'lfHel', [['Helechos más altos que yo cuando era rama.', 'look'], ['Ábreme sobre la cabeza y ~déjate caer~.| De caer despacio sé *un rato*.', 'think']], { t: 0, w: 620, items: [['Espacio (mantén)', 'Planear'], ['J (mantén)', 'Vendaval']] });
+    aside('charca', 'lfCha', [['Agua quieta.| No me fío del agua que no dice a dónde va.', 'sad'], ['Súbete encima de mí.| Las hojas *flotamos*.', 'brave']]);
+    aside('madriguera', 'lfMad', [['Aquí abajo no llega el otoño.', 'look'], ['Huele a algo que lleva mucho ~dando vueltas~.', 'think']]);
+    if (id === 'madriguera' && this.big && !this.big.dead && this.big.st === 'sleep' && !this.bigIntro && p.z < 27) { this.bigIntro = true; g.run(this.bigStart(g)); }
     if (id === 'arroyo' && !f.jayShadow && p.z < 33) {
       f.jayShadow = 1; const j = new Jay(70, 30, p.z - 2); j.yaw = -PI / 2; j.sc = 3.4; g.spawn(j); g.sfx('jay'); g.sfx('wind');
       g.run((function* (st) { yield* tween(g, 3.4, (k, l) => { j.x = lerp(70, -20, l); j.y = 30 + Math.sin(l * PI) * -6; }); j.dead = true; yield* st.leafSays(g, [['¿Lo has visto?| Sigue viniendo.| Mira, escucha… y se va.', 'look'], ['No entierra lo que suena a hueco.| Tú *no suenas*.| Todavía.', 'think']]); })(this));
@@ -270,6 +358,7 @@ export class Story {
   }
   event(g, name, ent) {
     const f = g.save.flags, id = g.world.def.id;
+    if (name === 'bigDead') g.run(this.bigEnd(g, ent));
     if (id === 'tocon') {
       if (name === 'kill' && !f.gate1 && !g.ents.some((e) => e.room1 && !e.dead && e !== ent)) { f.gate1 = 1; g.run(this.revealGate(g, this.gate1, 0.9)); }
       if (name === 'bell') g.run(this.revealGate(g, this.gate2, 0.5));
@@ -346,7 +435,7 @@ export class Story {
     g.sfx('grow'); yield* tween(g, 3.4, (k) => { sp.grow = k; if (Math.random() < 0.3) g.fx.add('spark', { x: sx + (Math.random() - 0.5), y: sy + Math.random() * 1.4, z: sz + (Math.random() - 0.5), vy: 0.5, size: 0.14, life: 1, r: 0.8, g: 1, b: 0.5, fadeIn: 0.3 }); });
     yield 1;
     ui.card = 'La hoja cayó esa misma tarde, sin que nadie mirase.\nAsí es como abriga.'; yield 4.6; ui.card = null; yield 1.2;
-    if ((g.save.flags.husks || 0) >= SISTERS) { ui.card = 'Brezo, Lila, Tomillo, Mirra, Roncha, Nuez y Cardo no brotaron.\nPero alguien las contó, una a una.'; yield 5.2; ui.card = null; yield 1.2; }
+    if ((g.save.flags.husks || 0) >= SISTERS) { ui.card = 'Brezo, Lila, Tomillo, Mirra, Roncha, Nuez, Cardo,\nJara, Retama, Malva, Junco y Trufa no brotaron.\nPero alguien las contó, una a una.'; yield 5.2; ui.card = null; yield 1.2; }
     ui.card = 'Las bellotas no ganan batallas.\nSe quedan quietas cien años.'; yield 5; ui.card = null; yield 1.4;
     yield* tween(g, 2, (k) => { ui.fin = k; });
     g.save.flags.done = 1; g.saveGame(); yield 2; yield () => g.input.any;

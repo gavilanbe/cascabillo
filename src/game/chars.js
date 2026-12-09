@@ -193,16 +193,43 @@ export class HeroRig {
       rollA = TAU * 2 * (1 - Math.pow(1 - k, 1.7)); lean = 0; bank = 0; twist = 0; yb = -0.1 * tk; sy -= 0.07 * tk;
       feetBody = true; fA = [0.12, lerp(0.045, 0.2, tk), 0.1 * tk]; fB = [-0.12, lerp(0.045, 0.2, tk), 0.1 * tk]; fpA = fpB = 0;
       hA = [lerp(0.4, 0.3, tk), lerp(0.3, 0.5, tk), 0.14 * tk]; hB = [-hA[0], hA[1], hA[2]]; bladeS = 1 - 0.88 * tk; bd = [0.1, 0.9, -0.3]; eye = lerp(1, 0.25, tk); brow = 0.3;
+    } else if (st === 'ball') {
+      rollA = p.ballA || 0; lean = 0; bank = 0; twist = 0; yb = -0.1; sy -= 0.07; feetBody = true; fA = [0.12, 0.2, 0.1]; fB = [-0.12, 0.2, 0.1]; fpA = fpB = 0;
+      hA = [0.3, 0.5, 0.14]; hB = [-0.3, 0.5, 0.14]; bladeS = 0.12; bd = [0.1, 0.9, -0.3]; eye = 0.25; brow = 0.3;
+    } else if (st === 'charge') {
+      const k = smooth(0, 0.5, p.t), tr = Math.sin(T * 46) * 0.012 * k; twist = 0.95 * k; sy -= 0.13 * k; yb = -0.04 * k + tr; lean = 0.12 * k;
+      hARoot = false; hA = [0.44 + tr, 0.42, -0.34 * k]; bd = [0.9, 0.18 + 0.1 * Math.sin(T * 30) * k, -0.75]; bn = [0, 1, 0]; hB = [-0.3, 0.46, 0.26]; bladeS = 1 + 0.12 * k;
+      fA = [0.2, 0.045, -0.1 * k]; fB = [-0.2, 0.045, 0.12 * k]; fpA = fpB = 0; brow = 0.6; eye = 0.8; mouth = 0.15; lookX = 0;
+    } else if (st === 'plunge') {
+      const k = smooth(0, 0.12, p.t); lean = 0.5 * k; twist = 0; feetBody = true; fA = [0.14, 0.3, -0.2]; fB = [-0.14, 0.26, -0.28]; fpA = fpB = 0.9;
+      hA = [0.1, lerp(1.0, 0.5, k), 0.2]; hB = [-0.1, lerp(1.0, 0.56, k), 0.2]; bd = [0, -1, 0.35]; bn = [1, 0, 0]; bladeS = 1.15; sy += 0.12 * k; brow = 0.6; mouth = 0.9; eye = 0.85; lookX = 0; lookY = -0.8;
+    } else if (st === 'recover') {
+      const k = 1 - smooth(0, 0.24, p.t); sy -= 0.2 * k; yb = -0.05 * k; lean = 0.3 * k; hA = [0.2, 0.36, 0.3]; hB = [-0.36, 0.36, 0.2]; bd = [0.1, -0.7, 0.7]; brow = 0.4; eye = lerp(1, 0.6, k);
     } else if (st === 'hurt') {
       lean = -0.45; hA = [0.5, 0.8, -0.05]; hB = [-0.5, 0.8, -0.05]; feetBody = true; fA = [0.14, 0.05, 0.15]; fB = [-0.14, 0.07, 0.1]; fpA = fpB = -0.5;
       eye = 0.12; brow = -0.5; mouth = 1; bd = [0.6, 0.6, -0.5]; lookX = 0;
     } else if (st === 'dead') {
       side = 1.45 * bounce(clamp(p.t / 0.7, 0, 1)); hA = [0.44, 0.34, 0.1]; hB = [-0.44, 0.3, 0.1]; feetBody = true; fA = [0.12, 0.03, 0.06]; fB = [-0.12, 0.03, -0.02]; eye = 0.1; brow = -0.4; mouth = 0.3; lean = 0; lookX = 0;
     }
-    if (p.swim) {
+    if (p.glide) { // la hoja de paraguas: se mece colgada de ella
+      const sw = Math.sin(T * 3.1); bank = sw * 0.13; lean = 0.14 + 0.05 * Math.sin(T * 2.3); twist = 0; feetBody = true; fA = [0.11, 0.0, 0.05 + 0.07 * sw]; fB = [-0.11, -0.02, -0.03 - 0.07 * sw]; fpA = fpB = 0.7;
+      hA = [0.13, 1.08, -0.2]; hB = [-0.13, 1.08, -0.2]; bd = [0, 0.16, 1]; bn = [0, 1, -0.1]; bladeS = 1.3; sy += 0.05; eye = 1.1; browY = 0.03; mouth = 0.5; lookY = -0.4; lookX = 0;
+    }
+    if (p.swim && leaf) { // la hoja de tabla: se agarra a ella y patalea
+      const a = T * 13; lean = 0.62; twist = Math.sin(a * 0.5) * 0.05; feetBody = true; yb = 0.05;
+      hA = [0.15, 0.4, 0.36]; hB = [-0.15, 0.4, 0.36]; bd = [0, 0.62, 1]; bn = [0, 1, -0.62]; bladeS = 1.25;
+      fA = [0.12, 0.08, -0.1 + 0.16 * Math.sin(a)]; fB = [-0.12, 0.08, -0.1 - 0.16 * Math.sin(a)]; fpA = fpB = 1.1; mouth = 0.5; browY = 0.02;
+    } else if (p.swim) {
       const a = T * 7; lean = 0.5; twist = Math.sin(a) * 0.12; feetBody = true;
       hA = [0.42, 0.42 + 0.1 * Math.sin(a), 0.14 + 0.2 * Math.cos(a)]; hB = [-0.42, 0.42 - 0.1 * Math.sin(a), 0.14 - 0.2 * Math.cos(a)];
       fA = [0.12, 0.08, -0.06 + 0.12 * Math.sin(a * 1.3)]; fB = [-0.12, 0.08, -0.06 - 0.12 * Math.sin(a * 1.3)]; fpA = fpB = 0.9; bd = [0.1, 0.6, -0.8]; mouth = 0.35;
+    }
+    this.idleT = st === 'idle' && grounded && p.speed < 0.2 && !p.frozen && !p.pose && !g.ui.dialog ? (this.idleT || 0) + dt : 0;
+    if (this.idleT > 5) {
+      const u = (this.idleT - 5) % 13;
+      if (u < 3) { const k = smooth(0, 0.4, u) * (1 - smooth(2.6, 3, u)), a = Math.sin(u * 2.1) * k; lookX = a * 1.2; twist = a * 0.45; lookY = 0.3 * k; browY = 0.02 * k; hB = [-0.3, 0.62 * k + 0.3 * (1 - k), 0.26 * k]; }
+      else if (u > 4.5 && u < 7) { const k = smooth(4.5, 5.1, u) * (1 - smooth(6.3, 7, u)); sy += 0.12 * k; lean = -0.16 * k; hA = mix(hA, [0.5, 1.02, -0.05], k); hB = mix(hB, [-0.5, 1.02, -0.05], k); eye = lerp(1, 0.1, k); mouth = 0.9 * k; fpA = fpB = 0.4 * k; yb = 0.03 * k; }
+      else if (u > 8.5 && u < 11.5) { const k = smooth(8.5, 8.9, u) * (1 - smooth(11.1, 11.5, u)), tp = Math.max(0, Math.sin(u * 13)); fpA = -0.55 * tp * k; fA = [0.14, 0.045 + 0.025 * tp * k, 0.05]; hB = mix(hB, [-0.3, 0.42, 0.2], k); bank += 0.06 * k; lookX = -0.6 * k; brow = 0.2 * k; }
     }
     const gT = p.guardT;
     if (gT > 0.01) { // agazapado bajo el sombrero, sujetando el ala

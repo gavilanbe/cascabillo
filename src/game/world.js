@@ -10,12 +10,13 @@ const hash = (i, j, s) => { let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 
 
 const THEMES = {
   forest: { ground: 'grass', path: 'path', bed: 'bed', top: 'rockTop', wall: 'rock', water: 'water', jit: 0.44, bump: 0.26, wallH: 4.8 },
+  burrow: { ground: 'bed', path: 'woodPath', bed: 'bed', top: 'rockTop', wall: 'rock', water: 'water', jit: 0.36, bump: 0.18, wallH: 10 },
   stump: { ground: 'woodFloor', path: 'woodPath', bed: 'woodFloor', top: 'woodTop', wall: 'woodWall', water: 'resin', jit: 0.2, bump: 0.08, wallH: 13 },
 };
 
 export class World {
   constructor(r, def, seedN = 7) {
-    this.r = r; this.def = def; const th = this.th = THEMES[def.theme];
+    this.r = r; this.def = def; const th = this.th = THEMES[def.theme]; this.waterOff = 0; this.waterT = 0;
     const W = this.W = def.h[0].length, H = this.H = def.h.length;
     for (const row of def.h) if (row.length !== W) throw new Error(`fila de alturas desigual en ${def.id}: «${row}»`);
     for (const row of def.f) if (row.length !== W) throw new Error(`fila de objetos desigual en ${def.id}: «${row}»`);
@@ -153,7 +154,7 @@ export class World {
   waterAt(x, z) {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL);
     if (i < 0 || j < 0 || i >= this.W || j >= this.H) return -99;
-    const k = j * this.W + i; return this.water[k] ? this.base[k] + WDEPTH : -99;
+    const k = j * this.W + i; return this.water[k] ? this.base[k] + WDEPTH + this.waterOff : -99;
   }
   isWall(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (i < 0 || j < 0 || i >= this.W || j >= this.H) return true; return !!this.wall[j * this.W + i]; }
   blocked(x, z, y, r, o) {
@@ -218,7 +219,7 @@ export class World {
     set('plain').quad([[f.x + dx * 0.06 - sx * w2, f.y1 - 0.5, f.z + dz * 0.06 - sz * w2], [f.x + dx * 0.06 + sx * w2, f.y1 - 0.5, f.z + dz * 0.06 + sz * w2], [f.x + dx * 0.06 + sx * w2 * 0.5, f.y1 + 0.9, f.z + dz * 0.06 + sz * w2 * 0.5], [f.x + dx * 0.06 - sx * w2 * 0.5, f.y1 + 0.9, f.z + dz * 0.06 - sz * w2 * 0.5]], [[0, 0], [1, 0], [1, 1], [0, 1]], [D, D, D, D]);
   }
   draw(r, mats) {
-    for (const m of this.meshes) r.draw(m.mesh, mats[m.mat]);
+    for (const m of this.meshes) r.draw(m.mesh, mats[m.mat], m.mat === this.th.water && this.waterOff ? M4.trs(0, this.waterOff, 0) : undefined);
   }
   free() { for (const m of this.meshes) this.r.freeMesh(m.mesh); this.r.freeMesh(this.skyMesh); }
 }

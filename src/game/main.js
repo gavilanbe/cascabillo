@@ -14,6 +14,8 @@ import { Story, tween } from './story.js';
 import { SONGS, JINGLES, makeSfx } from './music.js';
 import { Tuft, Bramble, Pickup, Chest, Npc, Husk, Lore, LeafPickup, Bell, Gate, Samara } from './entities.js';
 import { Weevil, Wasp, Gall, Boss } from './enemies.js';
+import { spawnExtra } from './zones2.js';
+import { populate } from './things.js';
 
 const PI = Math.PI, SAVE_KEY = 'cascabillo.save.v1';
 const newSave = () => ({ hp: 6, maxHp: 6, dew: 0, flags: {}, zone: 'claro', spawn: 'start' });
@@ -94,9 +96,22 @@ export class Game {
       if (d > a.range + e.r * 0.8) continue;
       if (d > 0.7 && Math.abs(angDiff(yaw, Math.atan2(dx, dz))) > a.arc) continue;
       if (Math.abs(e.y + (e.hitY || 0.5) - (p.y + 0.6)) > 1.7) continue;
-      if (e.onHit(this, a.dmg, p.x, p.z, a.kb)) n++;
+      if (e.onHit(this, a.dmg + (this.save.flags.sharp ? 1 : 0), p.x, p.z, a.kb)) n++;
     }
     if (n) { this.cam.shake = Math.max(this.cam.shake, combo === 2 ? 0.16 : 0.08); this.cam.punch(Math.sin(yaw), Math.cos(yaw), combo === 2 ? 0.34 : 0.2); }
+  }
+  slowmo(scale, dur) { this.run((function* (g) { g.timeScale = scale; yield dur; g.timeScale = 1; })(this)); }
+  // Vendaval de la hoja: empuja lo que tiene delante y hace girar lo que gira.
+  gust(x, y, z, yaw) {
+    for (let k = 0; k < 26; k++) { const a = yaw + (Math.random() - 0.5) * 1.5, sp = 7 + Math.random() * 8; this.fx.add(k % 3 ? 'soft' : 'leaf', { x: x + Math.sin(a) * 0.8, y: y + 0.3 + Math.random() * 0.9, z: z + Math.cos(a) * 0.8, vx: Math.sin(a) * sp, vy: 0.4 + Math.random(), vz: Math.cos(a) * sp, drag: 2.2, size: k % 3 ? 0.2 : 0.11, grow: 1.2, life: 0.55, r: k % 3 ? 1 : 0.85, g: k % 3 ? 1 : 0.6, b: k % 3 ? 0.9 : 0.2, a: 0.4, spin: 6 }); }
+    this.ring(x, y + 0.1, z, 6.5, [1, 0.95, 0.7]); this.cam.shake = Math.max(this.cam.shake, 0.2); this.input.rumble(0.5, 160);
+    for (const e of this.ents) { if (e.dead) continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz); if (d > 7.5) continue; if (e.onGust) e.onGust(this, yaw, d); else if (e.enemy && !e.boss && d > 0.1 && e.kx !== undefined) { e.kx += dx / d * 9; e.kz += dz / d * 9; } else if (e.shake !== undefined && d < 6) e.shake = 1; }
+  }
+  // Onda al caer con la hoja por delante.
+  shock(x, y, z, rad, dmg) {
+    this.sfx('crash'); this.cam.shake = Math.max(this.cam.shake, 0.4); this.hitstop(0.06); this.input.rumble(1, 180); this.ring(x, y + 0.08, z, rad * 2.4, [1, 0.9, 0.5]); this.ring(x, y + 0.08, z, rad * 1.4, [1, 1, 0.8]);
+    this.fx.burst('soft', x, y + 0.1, z, 16, { speed: 4.5, up: 1.2, col: [0.85, 0.82, 0.66], size: 0.24, life: 0.5, grav: 0, drag: 3, extra: { grow: 1.5 } }); this.fx.burst('leaf', x, y + 0.2, z, 10, { speed: 4, up: 5, col: [[0.8, 0.5, 0.2], [0.9, 0.7, 0.3]], size: 0.1, life: 0.9 });
+    for (const e of this.ents) { if (e.dead || !e.hittable) continue; if (Math.hypot(e.x - x, e.z - z) < rad + e.r * 0.6 && Math.abs(e.y - y) < 2) e.onHit(this, dmg, x, z, 9, 'shock'); else if (e.onShock && Math.hypot(e.x - x, e.z - z) < rad + 1) e.onShock(this); }
   }
   throwSamara() { this.samaraOut = true; this.spawn(new Samara(this)); this.sfx('throw'); }
   die() {
@@ -121,14 +136,15 @@ export class Game {
       else if (c === 'x') e = new Weevil(s, this); else if (c === 'v') e = new Wasp(s); else if (c === 'a') e = new Gall(s);
       else if (c === 'N') e = new Npc(s, this, 'snail'); else if (c === 'M') e = new Npc(s, this, 'shroom'); else if (c === 'h') { e = new Husk(s, this); e.hid = id + (cnt.h = (cnt.h || 0) + 1); } else if (c === 'o') e = new Lore(s, this, id + (cnt.o = (cnt.o || 0) + 1));
       else if (c === 'L') { if (!f.leaf) e = new LeafPickup(s, this); }
-      else if (c === 'c') e = new Chest(s, this, id + '_c', id === 'tocon' ? 'samara' : 'heart'); else if (c === 'k') e = new Chest(s, this, id + '_k', 'dew20');
-      else if (c === 'B') { e = new Bell(s, this, 1); e.lockable = true; } else if (c === '1' || c === '2') e = new Gate(s, this, +c, false);
+      else if (c === 'c') e = new Chest(s, this, id + '_c', def.chest || 'heart'); else if (c === 'k') e = new Chest(s, this, id + '_k', 'dew20');
+      else if (c === 'B') { e = new Bell(s, this, 1); e.lockable = true; } else if (c === '1' || c === '2' || c === '3') { e = new Gate(s, this, +c, false); if (f[id + '_g' + c]) e.set(this, true, true), e.open = 1; }
       else if (c === 'Z') { if (!f.bossDead) e = new Boss(s); }
+      else e = spawnExtra(this, s, id, cnt, def);
       if (e) { if (id === 'tocon' && e.enemy && s.j >= 22) e.room1 = true; this.spawn(e); }
     }
     const sp = def.spawns[spawn] || Object.values(def.spawns)[0];
     this.player.place(sp[0], sp[1], sp[2], this); this.cam.yaw = sp[2]; this.cam.cine = null; this.cam.snap(this.player, def.cam);
-    this.story.onEnter(this, id);
+    populate(this); this.story.onEnter(this, id);
     if (!this.epilogue && this.state === 'play' && id !== 'cima') { this.save.zone = id; this.save.spawn = spawn; }
   }
   goZone(id, spawn) {
@@ -204,9 +220,9 @@ export class Game {
       this.fx.update(dt);
       for (const r of this.rings) r.t += dt; this.rings = this.rings.filter((r) => r.t < r.d);
       for (const a of this.arcs) a.t += dt; this.arcs = this.arcs.filter((a) => a.t < a.d);
-      this.ambient(dt); this.story.update(this, dt);
+      this.ambient(dt); this.story.update(this, dt); w.waterOff = damp(w.waterOff, w.waterT, 1.1, dt); if (w.def.tick && this.state === 'play' && !this.epilogue) w.def.tick(this, this.story);
       // salidas
-      if (!p.busy && this.state === 'play') for (const ex of w.def.exits) if (p.x > ex.x0 && p.x < ex.x1 && p.z > ex.z0 && p.z < ex.z1) { this.goZone(ex.to, ex.spawn); break; }
+      if (!p.busy && this.state === 'play') for (const ex of w.def.exits) if ((!ex.need || this.save.flags[ex.need]) && p.x > ex.x0 && p.x < ex.x1 && p.z > ex.z0 && p.z < ex.z1) { this.goZone(ex.to, ex.spawn); break; }
       // con quién se puede hablar
       this.near = null;
       if (!p.busy && p.state === 'idle' && !p.swim) { let bd = 9; for (const e of this.ents) { if (!e.interact || !e.canInteract || e.dead) continue; const d = Math.hypot(e.x - p.x, e.z - p.z) - e.r; if (d < 0.95 && d < bd && Math.abs(e.y - p.y) < 1.5) { bd = d; this.near = e; } } }
@@ -225,7 +241,7 @@ export class Game {
     }
   }
   ambient(dt) {
-    const c = this.cam, w = this.world, dark = w.def.theme === 'stump' && !w.def.backdrop, T = c.target;
+    const c = this.cam, w = this.world, dark = w.def.theme !== 'forest' && !w.def.backdrop, T = c.target;
     // motas flotando alrededor de la cámara
     if (Math.random() < dt * 16) { const a = Math.random() * TAU, d = 2 + Math.random() * 13, col = dark ? [1, 0.7, 0.3] : [0.95, 1, 0.6]; this.fx.add('spark', { x: T[0] + Math.cos(a) * d, y: T[1] - 0.6 + Math.random() * 4, z: T[2] + Math.sin(a) * d, vx: (Math.random() - 0.5) * 0.4, vy: 0.1 + Math.random() * 0.25, vz: (Math.random() - 0.5) * 0.4, size: 0.05 + Math.random() * 0.06, life: 3 + Math.random() * 3, r: col[0], g: col[1], b: col[2], a: 0.8, fadeIn: 0.25, hold: 0.6 }); }
     // hojas que caen

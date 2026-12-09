@@ -3,6 +3,9 @@
 import { M4, TAU, clamp, lerp, damp, angDamp, angDiff, smooth } from '../engine/math.js';
 import { Spit, Debris } from './entities.js';
 import { Spring, drawWeevil, drawWasp } from './chars.js';
+import { MB } from '../engine/mesh.js';
+import { sph, tube } from './models.js';
+import { kit } from './things.js';
 
 const PI = Math.PI;
 
@@ -11,10 +14,12 @@ class Enemy {
   base(g, dt) {
     this.t += dt; this.flash = Math.max(0, this.flash - dt * 5); this.stun = Math.max(0, this.stun - dt); this.stag = Math.max(0, (this.stag || 0) - dt); this.air = Math.max(0, (this.air || 0) - dt * 3.4);
     if (this.kx || this.kz) { g.world.move(this, this.kx * dt, this.kz * dt, this.r * 0.8, { noDrop: !this.fly, noWater: !this.fly }); const d = Math.exp(-7 * dt); this.kx *= d; this.kz *= d; if (Math.abs(this.kx) + Math.abs(this.kz) < 0.1) this.kx = this.kz = 0; }
+    if (this.stun > 0.2 && Math.random() < dt * 9) { const a = g.time * 7 + Math.random(); g.fx.add('spark', { x: this.x + Math.cos(a) * this.r * 0.8, y: this.y + (this.top || (this.hitY || 0.5) + 0.7), z: this.z + Math.sin(a) * this.r * 0.8, vy: 0.4, size: 0.16, life: 0.4, r: 1, g: 0.95, b: 0.5, spin: 6 }); }
     const p = g.player; this.pd = Math.hypot(p.x - this.x, p.z - this.z); this.pa = Math.atan2(p.x - this.x, p.z - this.z);
   }
   onHit(g, dmg, fx, fz, kb, src) {
-    this.hp -= dmg; this.flash = 1; const a = Math.atan2(this.x - fx, this.z - fz); this.kx = Math.sin(a) * kb; this.kz = Math.cos(a) * kb;
+    const crit = this.stun > 0.3 && src !== 'samara'; if (crit) dmg += 1;
+    this.hp -= dmg; this.flash = 1; const a = Math.atan2(this.x - fx, this.z - fz); if (crit) { g.ring(this.x, this.y + (this.hitY || 0.5), this.z, 2.4, [1, 0.9, 0.4]); g.sfx('crit'); } this.kx = Math.sin(a) * kb; this.kz = Math.cos(a) * kb;
     if (src === 'samara') this.stun = Math.max(this.stun, 1.6);
     const kill = this.hp <= 0, hy = this.y + (this.hitY || 0.5); this.stag = 0.3; this.air = 1;
     g.sfx('hit'); g.hitstop(kill ? 0.11 : src ? 0.03 : 0.055); g.cam.punch(Math.sin(a), Math.cos(a), kill ? 0.3 : 0.1);
@@ -30,6 +35,7 @@ class Enemy {
     g.fx.burst('leaf', this.x, this.y + 0.4, this.z, 6, { speed: 3, up: 4, col: [[0.4, 0.3, 0.22], [0.6, 0.5, 0.35]], size: 0.09, life: 0.8 });
     const q = Math.random(); g.loot(this.x, this.y + 0.4, this.z, q < 0.3 ? { heart: 1 } : { dew: 1 + Math.floor(Math.random() * 3) });
     g.event('kill', this);
+    if (!this.boss && !g.ents.some((e) => e.enemy && !e.dead && e !== this && e.st !== 'sleep' && Math.hypot(e.x - this.x, e.z - this.z) < 16)) { g.slowmo(0.22, 0.42); g.cam.fovK = -0.12; g.sfx('crit'); g.ring(this.x, this.y + 0.3, this.z, 6, [1, 0.95, 0.7]); g.input.rumble(0.6, 220); }
   }
   ov() { return this.flash > 0 ? { flash: [1, 1, 0.9], flashA: this.flash * 0.85 } : this.stun > 0 ? { tint: [0.75, 0.85, 1.25, 1] } : null; }
   stars(g) { if (this.stun > 0) for (let k = 0; k < 3; k++) { const a = g.time * 5 + k * TAU / 3; g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x + Math.cos(a) * this.r * 0.8, this.y + (this.top || 0.9), this.z + Math.sin(a) * this.r * 0.8, 0, 0, 0, 0.14), { tint: [1, 0.95, 0.4, 0.9] }); } }
@@ -246,5 +252,124 @@ export class Boss extends Enemy {
     const Bm = M4.mul(Rm, M4.mul(M4.trs(P.shx, 0.3 + P.yb, P.zb, 0, P.rx, P.rz), M4.trs(0, -0.3, 0)));
     g.r.draw(g.G.drop.heart, g.mats.gold, M4.mul(Bm, M4.trs(0, 0.66, -0.34, 0, -0.95, 0, 0.58 * pulse)), open ? { tint: [1.5, 1.3, 0.9, 1] } : { tint: [0.9, 0.6, 0.4, 1] });
     g.shadow(this.x, this.z, 2.2); this.stars(g);
+  }
+}
+
+// ---------------------------------------------------------------- el bicho bola: coraza que la hoja no corta
+// Hay que volcarlo: sombrero a tiempo, embestida rodando, caída con la hoja o vendaval.
+const BUG = [0.3, 0.34, 0.43], BUG2 = [0.5, 0.56, 0.66], BELLY = [0.78, 0.72, 0.62];
+const bugBody = () => {
+  const mb = new MB().lathe([[0.001, 0], [0.4, 0.0], [0.47, 0.1], [0.42, 0.3], [0.28, 0.44], [0.001, 0.5]], 10, { warp: (x, y, z) => [x, y, z * 1.55], color: (x, y, z, t, a, nx, ny) => { if (ny < -0.5) return [BELLY[0], BELLY[1], BELLY[2], 1]; const b = (Math.floor((z * 1.55 + 2) * 4.2) % 2) ? BUG : BUG2, k = 0.62 + 0.45 * ny; return [b[0] * k, b[1] * k, b[2] * k, 1]; } });
+  mb.add(new MB().lathe(sph(0.17, 0.14, 4), 7, { color: () => [0.16, 0.17, 0.22, 1] }), M4.trs(0, 0.16, 0.68));
+  for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.05, 0.055, 3), 5, { color: () => [0.98, 0.98, 0.9, 1] }), M4.trs(s * 0.09, 0.22, 0.8)); mb.add(new MB().lathe(sph(0.024, 0.03, 3), 5, { color: () => [0.04, 0.04, 0.05, 1] }), M4.trs(s * 0.09, 0.225, 0.84)); tube(mb, [[s * 0.06, 0.26, 0.74], [s * 0.16, 0.4, 0.9], [s * 0.24, 0.36, 1.06]], 0.016, 4, { color: () => [0.12, 0.12, 0.16, 1] }); }
+  return mb;
+};
+const bugLegs = (ph) => () => { const mb = new MB(); for (let k = 0; k < 7; k++) if (k % 2 === ph) for (const s of [-1, 1]) tube(mb, [[s * 0.3, 0.1, -0.5 + k * 0.17], [s * 0.5, 0.07, -0.5 + k * 0.17], [s * 0.56, 0, -0.5 + k * 0.17]], 0.022, 4, { color: () => [0.2, 0.2, 0.26, 1] }); return mb; };
+const bugBall = () => new MB().lathe(sph(0.5, 0.5, 8), 10, { color: (x, y, z, t, a, nx, ny) => { const b = (Math.floor(t * 9) % 2) ? BUG : BUG2, k = 0.7 + 0.3 * nx; return [b[0] * k, b[1] * k, b[2] * k, 1]; } });
+export class Pillbug extends Enemy {
+  constructor(s, g, big = false) {
+    super(s); this.big = big; this.sc = big ? 2.3 : 1; this.hp = this.maxHp = big ? 12 : 3; this.r = 0.52 * this.sc; this.top = 0.75 * this.sc; this.hitY = 0.35 * this.sc; this.flip = 0; this.wait = 1 + Math.random() * 2;
+    this.tx = this.x; this.tz = this.z; this.rollA = 0; this.walkT = 0; this.curl = 0; this.bn = 0; if (big) { this.boss = true; this.name = 'El Gran Bicho Bola'; this.st = 'sleep'; }
+  }
+  onParry(g) { this.toFlip(g); }
+  toFlip(g) { this.flip = this.big ? 3.6 : 3.2; this.stun = this.flip; this.st = 'flip'; this.t = 0; this.jump = 1; g.sfx('bonk'); g.fx.burst('spark', this.x, this.y + this.top, this.z, 8, { speed: 3, up: 3, col: [1, 0.95, 0.6], size: 0.18, life: 0.4, grav: 5 }); }
+  onHit(g, dmg, fx, fz, kb, src) {
+    if (this.st === 'sleep') return false;
+    if (this.flip > 0) return super.onHit(g, dmg, fx, fz, kb, src);
+    const a = Math.atan2(this.x - fx, this.z - fz);
+    if (src === 'ram' || src === 'shock' || dmg >= 3) { this.toFlip(g); this.kx = Math.sin(a) * 5; this.kz = Math.cos(a) * 5; g.hitstop(0.06); g.cam.shake = Math.max(g.cam.shake, 0.2); return true; }
+    // la hoja resbala
+    g.sfx('clink'); this.clang = 1; this.kx = Math.sin(a) * 1.5; this.kz = Math.cos(a) * 1.5; g.fx.burst('spark', this.x - Math.sin(a) * this.r, this.y + this.hitY, this.z - Math.cos(a) * this.r, 6, { speed: 3, up: 2, col: [0.8, 0.9, 1], size: 0.14, life: 0.25, grav: 4 });
+    if (src !== 'samara') { const p = g.player; p.vx -= Math.sin(p.yaw) * 6; p.vz -= Math.cos(p.yaw) * 6; g.cam.shake = Math.max(g.cam.shake, 0.1); if (!g.save.flags.bugHint) { g.save.flags.bugHint = 1; g.ui.toast = { t: 0, w: 620, items: [['L', 'Sombrero, justo a tiempo'], ['K', 'Embestir rodando']] }; } }
+    return true;
+  }
+  die(g) { super.die(g); if (this.big) g.event('bigDead', this); const sc = this.sc; g.spawn(new Corpse(this, (g, c, k, ov) => g.r.draw(kit(g, 'bugBall', bugBall), g.mats.plain, M4.trs(c.x, c.y + 0.4 * sc, c.z, c.yaw, k * 14, 0, sc * (1 - smooth(0.5, 1, k))), ov))); }
+  update(g, dt) {
+    this.base(g, dt); const w = g.world, p = g.player, big = this.big; this.y = damp(this.y, w.hAt(this.x, this.z), 14, dt);
+    this.clang = Math.max(0, (this.clang || 0) - dt * 4); this.jump = Math.max(0, (this.jump || 0) - dt * 2.2); this.curl = damp(this.curl, this.st === 'curl' || this.st === 'roll' ? 1 : 0, 16, dt);
+    if (this.st === 'sleep') return;
+    if (this.flip > 0) { this.flip -= dt; this.stun = Math.max(this.stun, this.flip); if (this.flip <= 0) { this.st = 'rest'; this.t = 0; this.stun = 0; this.jump = 0.6; } return; }
+    if (this.stag > 0) return;
+    const go = (ang, sp) => { this.yaw = angDamp(this.yaw, ang, 5, dt); const hit = w.move(this, Math.sin(this.yaw) * sp * dt, Math.cos(this.yaw) * sp * dt, this.r, { noDrop: true, noWater: true }); this.walkT += sp * dt * 7; return hit; };
+    if (this.st === 'idle') {
+      this.wait -= dt; if (this.wait < 0) { const a = Math.random() * TAU, d = 1 + Math.random() * 2.5; this.tx = this.home.x + Math.cos(a) * d; this.tz = this.home.z + Math.sin(a) * d; this.wait = 2 + Math.random() * 3; }
+      if (Math.hypot(this.tx - this.x, this.tz - this.z) > 0.4) go(Math.atan2(this.tx - this.x, this.tz - this.z), 1);
+      if (this.pd < (big ? 30 : 9) && !p.busy && Math.abs(p.y - this.y) < 2.4) { this.st = 'chase'; this.t = 0; g.sfx('alert'); }
+    } else if (this.st === 'chase') {
+      go(this.pa, big ? 2.6 : 2.2);
+      if (this.pd > (big ? 40 : 15) || p.busy) { this.st = 'idle'; this.t = 0; }
+      else if (this.pd < (big ? 13 : 7) && this.t > (big ? 1.1 : 0.6) && Math.abs(angDiff(this.yaw, this.pa)) < 0.5) { this.st = 'curl'; this.t = 0; g.sfx('windup'); g.fx.add('spark', { x: this.x, y: this.y + this.top + 0.2, z: this.z, size: 0.8 * this.sc, life: 0.3, r: 1, g: 0.85, b: 0.3, spin: 7 }); }
+    } else if (this.st === 'curl') {
+      this.yaw = angDamp(this.yaw, this.pa, 6, dt); this.rollA -= dt * 9 * smooth(0.2, 0.6, this.t);
+      if (this.t > (big ? 0.8 : 0.6)) { this.st = 'roll'; this.t = 0; this.cyaw = this.yaw; this.bn = 0; g.sfx('charge'); }
+    } else if (this.st === 'roll') {
+      const sp = big ? 12 : 10, hit = w.move(this, Math.sin(this.cyaw) * sp * dt, Math.cos(this.cyaw) * sp * dt, this.r, { noDrop: true, noWater: true }); this.rollA += sp * dt / (0.5 * this.sc); this.yaw = this.cyaw;
+      if (Math.random() < dt * 30) g.fx.add('soft', { x: this.x, y: this.y + 0.1, z: this.z, vy: 0.5, size: 0.18 * this.sc, grow: 1.4, life: 0.4, r: 0.8, g: 0.8, b: 0.65, a: 0.5 });
+      if (this.pd < this.r + p.r + 0.25 && Math.abs(p.y - this.y) < 1.2 * this.sc) {
+        const res = p.hurt(g, big ? 2 : 1, this.x, this.z);
+        if (this.flip <= 0 && res) { this.st = 'rest'; this.t = 0; if (res === 'block') { this.kx = -Math.sin(this.cyaw) * 6; this.kz = -Math.cos(this.cyaw) * 6; p.vx += Math.sin(this.cyaw) * (big ? 9 : 4); p.vz += Math.cos(this.cyaw) * (big ? 9 : 4); } }
+      }
+      if (this.st === 'roll' && hit) {
+        g.sfx('bonk'); g.cam.shake = Math.max(g.cam.shake, big ? 0.35 : 0.12); g.fx.burst('soft', this.x, this.y + 0.3, this.z, 8, { speed: 3, up: 2, col: [0.8, 0.75, 0.6], size: 0.3 * this.sc, life: 0.5, grav: 0, drag: 3 });
+        if (this.bn++ < (big ? 2 : 0)) { this.cyaw = this.pa; this.t = 0; } else { this.st = 'rest'; this.t = 0; this.dizzy = 1; if (big) { this.stun = 1.2; g.input.rumble(0.8, 200); } }
+      } else if (this.st === 'roll' && this.t > (big ? 2.2 : 1.2)) { this.st = 'rest'; this.t = 0; }
+    } else if (this.st === 'rest') { if (this.t > (big ? 1.3 : 0.9)) { this.st = 'chase'; this.t = 0; } }
+    if (this.st !== 'roll' && this.pd < this.r + p.r && Math.abs(p.y - this.y) < 0.8 && !p.busy && !big) { const a = this.pa + PI; this.kx = Math.sin(a) * 2; this.kz = Math.cos(a) * 2; }
+  }
+  draw(g) {
+    const s = this.sc, T = g.time, dt = Math.min(g.dt || 0, 0.05), q = hitSpring(this, dt), ov = this.ov(), c = this.curl, m = g.mats.plain;
+    if (c > 0.5) { const tr = this.st === 'curl' ? Math.sin(T * 60) * 0.03 * smooth(0.2, 0.6, this.t) : 0; g.r.draw(kit(g, 'bugBall', bugBall), m, M4.trs(this.x + tr, this.y + 0.5 * s * c, this.z, this.yaw, this.rollA, 0, s * (0.6 + 0.4 * c) * (1 + q)), ov); }
+    else {
+      const fl = this.flip > 0 ? smooth(0, 0.25, this.t) : 0, rock = fl * Math.sin(T * 9) * 0.18, hop = Math.sin(this.jump * PI) * 0.7 * s, sl = this.st === 'sleep' ? 0.86 + Math.sin(T * 1.6) * 0.03 : 1;
+      const M = M4.trs(this.x, this.y + hop + fl * 0.46 * s, this.z, this.yaw, 0, fl * PI + rock, s * (1 - c * 0.4) * (1 + q), s * (1 - c * 0.4) * (1 - q * 0.6) * sl, s * (1 - c * 0.4) * (1 + q));
+      g.r.draw(kit(g, 'bugBody', bugBody), m, M, ov);
+      const w = fl ? T * 26 : this.walkT, amp = fl ? 0.09 : 0.05;
+      g.r.draw(kit(g, 'bugLegsA', bugLegs(0)), m, M4.mul(M, M4.trs(0, 0, Math.sin(w) * amp)), ov); g.r.draw(kit(g, 'bugLegsB', bugLegs(1)), m, M4.mul(M, M4.trs(0, 0, -Math.sin(w) * amp)), ov);
+    }
+    g.shadow(this.x, this.z, 0.75 * s);
+  }
+}
+
+// ---------------------------------------------------------------- la araña colgante: fuera del alcance de la hoja
+// La sámara le corta el hilo; si no, hay que esperar a que baje a morder.
+const spiderBody = () => {
+  const mb = new MB().lathe(sph(0.36, 0.32, 6), 9, { cy: 0, color: (x, y, z, t, a, nx, ny) => { const mark = Math.abs(x) < 0.09 && z < 0 && ny > 0.2; const k = 0.6 + 0.4 * ny; return mark ? [0.95 * k, 0.75 * k, 0.3 * k, 1] : [0.26 * k, 0.16 * k, 0.3 * k, 1]; } });
+  mb.add(new MB().lathe(sph(0.2, 0.17, 4), 7, { color: (x, y, z, t, a, nx, ny) => { const k = 0.6 + 0.4 * ny; return [0.2 * k, 0.13 * k, 0.24 * k, 1]; } }), M4.trs(0, -0.05, 0.42));
+  for (const s of [-1, 1]) for (const [ex, ey, er] of [[0.07, 0.02, 0.045], [0.15, -0.02, 0.03]]) mb.add(new MB().lathe(sph(er, er, 3), 5, { color: () => [0.95, 0.3, 0.25, 1] }), M4.trs(s * ex, ey, 0.58));
+  return mb;
+};
+const spiderLegs = (ph) => () => { const mb = new MB(); for (let k = 0; k < 4; k++) if (k % 2 === ph) for (const s of [-1, 1]) { const a = (k - 1.5) * 0.5; tube(mb, [[s * 0.2, 0, 0.3 + Math.sin(a) * 0.1], [s * 0.62 * Math.cos(a), 0.26, 0.3 + Math.sin(a) * 0.6], [s * 0.88 * Math.cos(a), -0.34, 0.3 + Math.sin(a) * 0.9]], 0.026, 4, { color: () => [0.14, 0.1, 0.18, 1] }); } return mb; };
+export class Spider extends Enemy {
+  constructor(s) { super(s); this.hp = 2; this.r = 0.55; this.fly = true; this.gy = s.y; this.hang = 2.9; this.y = s.y + this.hang; this.hitY = 0; this.top = 0.5; this.st = 'hang'; this.thread = 1; this.sway = Math.random() * 6; }
+  onHit(g, dmg, fx, fz, kb, src) {
+    if (src === 'samara' && this.thread && this.st !== 'low') { this.thread = 0; this.st = 'fall'; this.t = 0; this.vy = 0; g.sfx('cut'); g.fx.burst('soft', this.x, this.y + 1, this.z, 6, { speed: 1, up: 1, col: [1, 1, 1], size: 0.1, life: 0.5 }); this.flash = 1; return true; }
+    return super.onHit(g, dmg, fx, fz, 2, src);
+  }
+  die(g) { super.die(g); g.spawn(new Corpse(this, (g, c, k, ov) => g.r.draw(kit(g, 'spider', spiderBody), g.mats.plain, M4.trs(c.x, c.y, c.z, c.yaw, k * 8, 0, 1 - smooth(0.5, 1, k)), ov))); }
+  update(g, dt) {
+    this.base(g, dt); const p = g.player, w = g.world, top = this.gy + this.hang;
+    if (this.st === 'fall') { this.vy -= 26 * dt; this.y += this.vy * dt; if (this.y <= this.gy + 0.3) { this.y = this.gy + 0.3; this.st = 'back'; this.t = 0; this.stun = 3; g.sfx('land'); g.fx.burst('soft', this.x, this.gy + 0.1, this.z, 6, { speed: 2, up: 0.6, col: [0.85, 0.85, 0.7], size: 0.16, life: 0.4, grav: 0 }); } return; }
+    if (this.st === 'back') { if (this.t > 3) { this.st = 'climb'; this.t = 0; this.thread = 1; } return; }
+    if (this.stag > 0) return;
+    if (this.st === 'hang') {
+      this.y = damp(this.y, top + Math.sin(g.time * 1.7 + this.sway) * 0.15, 4, dt);
+      if (this.pd < 7 && !p.busy) { const d = Math.min(1, 2.4 * dt / (this.pd || 1)); const nx = this.x + (p.x - this.x) * d, nz = this.z + (p.z - this.z) * d; if (Math.hypot(nx - this.home.x, nz - this.home.z) < 6 && !w.isWall(nx, nz) && w.hAt(nx, nz) < this.gy + 1) { this.x = nx; this.z = nz; } this.yaw = angDamp(this.yaw, this.pa, 5, dt); }
+      if (this.pd < 1.1 && this.t > 1.2 && Math.abs(p.y - this.gy) < 1.5) { this.st = 'warn'; this.t = 0; g.sfx('windup'); g.fx.add('spark', { x: this.x, y: this.y - 0.4, z: this.z, size: 0.7, life: 0.3, r: 1, g: 0.4, b: 0.3, spin: 7 }); }
+    } else if (this.st === 'warn') { if (this.t > 0.5) { this.st = 'drop'; this.t = 0; g.sfx('dive'); } }
+    else if (this.st === 'drop') {
+      this.y = Math.max(this.gy + 0.35, this.y - 15 * dt);
+      if (this.y <= this.gy + 0.36) { this.st = 'low'; this.t = 0; g.sfx('land'); if (this.pd < 1.15 && Math.abs(p.y - this.gy) < 1.2) { const res = p.hurt(g, 1, this.x, this.z); if (res === 'block') this.stun = 1.4; } }
+    } else if (this.st === 'low') { if (this.t > 1.3) { this.st = 'climb'; this.t = 0; } }
+    else if (this.st === 'climb') { this.y = Math.min(top, this.y + 3.2 * dt); if (this.y >= top) { this.st = 'hang'; this.t = 0; } }
+  }
+  draw(g) {
+    const T = g.time, dt = Math.min(g.dt || 0, 0.05), q = hitSpring(this, dt), ov = this.ov(), m = g.mats.plain, back = this.st === 'back' || this.st === 'fall';
+    const tr = this.st === 'warn' ? Math.sin(T * 60) * 0.05 : 0, sw = this.st === 'hang' ? Math.sin(T * 1.3 + this.sway) * 0.12 : 0, tuck = this.st === 'warn' ? 0.7 : 1;
+    const M = M4.trs(this.x + tr, this.y, this.z, this.yaw, back ? PI : -0.35, sw, 1 + q, 1 - q * 0.6, 1 + q);
+    g.r.draw(kit(g, 'spider', spiderBody), m, M, ov);
+    const w = back ? T * 22 : this.st === 'climb' || this.st === 'low' ? T * 14 : T * 2.2, a = back ? 0.16 : 0.07;
+    g.r.draw(kit(g, 'spLegsA', spiderLegs(0)), m, M4.mul(M, M4.trs(0, Math.sin(w) * a, 0, 0, 0, 0, tuck, 1, 1)), ov); g.r.draw(kit(g, 'spLegsB', spiderLegs(1)), m, M4.mul(M, M4.trs(0, -Math.sin(w) * a, 0, 0, 0, 0, tuck, 1, 1)), ov);
+    if (this.thread && !back) g.r.draw(kit(g, 'thread', () => { const mb = new MB(); tube(mb, [[0, 0, 0], [0, 1, 0]], 0.012, 3, { color: () => [1, 1, 1, 1] }); return mb; }), m, M4.trs(this.x + tr, this.y + 0.25, this.z, 0, 0, 0, 1, 14, 1));
+    g.shadow(this.x, this.z, 0.5 + 0.3 * clamp(1 - (this.y - this.gy) / 3, 0, 1), this.gy);
   }
 }

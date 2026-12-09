@@ -1,10 +1,10 @@
 // Teclado y mando. Acciones: mover, atacar, rodar/acción, cubrirse, objeto, fijar, cámara, pausa.
 const MAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  KeyJ: 'attack', KeyX: 'attack', KeyK: 'action', Space: 'action', KeyL: 'guard', KeyC: 'guard', KeyI: 'item', KeyV: 'item',
+  KeyJ: 'attack', KeyX: 'attack', KeyK: 'action', Space: 'jump', KeyL: 'guard', KeyC: 'guard', KeyI: 'item', KeyV: 'item',
   ShiftLeft: 'lock', ShiftRight: 'lock', KeyZ: 'lock', KeyQ: 'camL', KeyE: 'camR', Enter: 'start', Escape: 'start', KeyM: 'mute',
 };
-const PAD = { 0: 'action', 1: 'guard', 2: 'attack', 3: 'item', 4: 'lock', 5: 'lock', 6: 'lock', 7: 'lock', 9: 'start' };
+const PAD = { 0: 'jump', 1: 'action', 2: 'attack', 3: 'item', 4: 'lock', 5: 'guard', 6: 'lock', 7: 'guard', 9: 'start' };
 
 export class Input {
   constructor() {
@@ -32,6 +32,8 @@ export class Input {
     this.x = x; this.y = y; this.cam = cam;
     this.any = this.anyKey; this.anyKey = false;
   }
+  // Vibración del mando, si lo hay y la admite.
+  rumble(strong = 0.5, ms = 120, weak = strong) { if (!this.usedPad || !navigator.getGamepads) return; for (const g of navigator.getGamepads()) { const v = g && g.vibrationActuator; if (v && v.playEffect) v.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {}); } }
   hit(a) { return !!this.down[a] && !this.prev[a]; }
   held(a) { return !!this.down[a]; }
   // Pulsación de menú: arriba/abajo con repetición simple.

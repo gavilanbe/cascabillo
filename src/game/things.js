@@ -1,0 +1,260 @@
+// Cosas del mundo grande: piñas que se empujan, losas, molinillos, campanillas gemelas,
+// troncos podridos, soplillos, llaves de agua y los bichos que sólo están de paso.
+import { M4, TAU, clamp, lerp, damp, smooth, angDiff } from '../engine/math.js';
+import { MB, shade } from '../engine/mesh.js';
+import { sph, tube } from './models.js';
+import { Bell, Npc } from './entities.js';
+import { CELL } from './world.js';
+
+const PI = Math.PI;
+export const kit = (g, key, fn) => { const c = g.G.x2 || (g.G.x2 = {}); return c[key] || (c[key] = fn().build(g.r)); };
+const flat = (c) => () => c;
+const lit = (c, k = 0.45) => (x, y, z, t, a, nx, ny) => { const s = 0.62 + k * ny + 0.1 * nx; return [c[0] * s, c[1] * s, c[2] * s, 1]; };
+
+// ---------------------------------------------------------------- la piña: se empuja de casilla en casilla
+export class PushBlock {
+  constructor(s, g) {
+    Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 0.85, kind: 'block', hittable: true, pushT: 0, mv: null, rx: 0, rz: 0, wob: 0, home: { x: s.x, z: s.z } });
+    this.solid = { x: s.x, z: s.z, r: 0.85, ent: this }; g.world.solids.push(this.solid);
+  }
+  free(g, dx, dz) {
+    const w = g.world, nx = this.x + dx * CELL, nz = this.z + dz * CELL, h = w.hAt(nx, nz);
+    if (w.isWall(nx, nz) || Math.abs(h - this.y) > 0.3 || w.waterAt(nx, nz) > h) return false;
+    for (const s of w.solids) if (s !== this.solid && !s.off && Math.hypot(s.x - nx, s.z - nz) < s.r + 0.7) return false;
+    return true;
+  }
+  shove(g, dx, dz) {
+    if (this.mv || (!dx && !dz)) return false;
+    if (!this.free(g, dx, dz)) { if (this.wob < 0.3) g.sfx('bonk'); this.wob = 1; return false; }
+    this.mv = { x0: this.x, z0: this.z, dx, dz, t: 0 }; g.sfx('push'); return true;
+  }
+  onHit(g) { if (this.wob < 0.3) g.sfx('clink'); this.wob = 1; return true; }
+  onGust(g, yaw, d) {
+    const p = g.player; if (d > 5.5 || Math.abs(angDiff(yaw, Math.atan2(this.x - p.x, this.z - p.z))) > 0.9) return;
+    const sx = Math.sin(yaw), sz = Math.cos(yaw), ax = Math.abs(sx) > Math.abs(sz); this.shove(g, ax ? Math.sign(sx) : 0, ax ? 0 : Math.sign(sz));
+  }
+  update(g, dt) {
+    const p = g.player; this.wob = Math.max(0, this.wob - dt * 3);
+    if (this.mv) {
+      const m = this.mv; m.t += dt / 0.36; const k = smooth(0, 1, clamp(m.t, 0, 1));
+      this.x = m.x0 + m.dx * CELL * k; this.z = m.z0 + m.dz * CELL * k; this.rx = m.dz * k * PI; this.rz = -m.dx * k * PI; this.solid.x = this.x; this.solid.z = this.z; this.y = g.world.hAt(this.x, this.z);
+      if (Math.random() < dt * 30) g.fx.add('soft', { x: this.x, y: this.y + 0.1, z: this.z, vy: 0.6, size: 0.18, grow: 1.4, life: 0.4, r: 0.8, g: 0.76, b: 0.6, a: 0.5 });
+      if (m.t >= 1) { this.mv = null; this.rx = this.rz = 0; g.sfx('land'); g.cam.shake = Math.max(g.cam.shake, 0.08); }
+      return;
+    }
+    const dx = this.x - p.x, dz = this.z - p.z, d = Math.hypot(dx, dz) || 1;
+    const push = d < this.r + p.r + 0.16 && p.onGround && p.state === 'idle' && !p.busy && (p.vx * dx + p.vz * dz) / d > 1.6;
+    this.pushT = push ? this.pushT + dt : 0; p.pushing = push ? 1 : p.pushing;
+    if (this.pushT > 0.3) { this.pushT = 0; const ax = Math.abs(dx) > Math.abs(dz); this.shove(g, ax ? Math.sign(dx) : 0, ax ? 0 : Math.sign(dz)); }
+  }
+  draw(g) {
+    const mesh = kit(g, 'pine', () => new MB().lathe([[0.001, -0.78], [0.3, -0.72], [0.62, -0.45], [0.78, -0.05], [0.72, 0.3], [0.5, 0.6], [0.22, 0.78], [0.001, 0.82]], 9, { uRep: 3, vRep: 2.2, color: (x, y, z, t, a, nx, ny) => shade(0.42 + 0.4 * ny + 0.08 * nx, 0.3) }));
+    const k = Math.sin(g.time * 34) * this.wob * 0.07;
+    g.r.draw(mesh, g.mats.cap, M4.trs(this.x, this.y + 0.8, this.z, 0.4, this.rx + k, this.rz + k, 1));
+    g.shadow(this.x, this.z, 1.05);
+  }
+}
+
+// ---------------------------------------------------------------- la losa: algo tiene que quedarse encima
+export class Plate {
+  constructor(s, g, id) { Object.assign(this, { x: s.x, y: s.y, z: s.z, id, on: false, held: false, down: 0 }); }
+  update(g, dt) {
+    const p = g.player; this.held = false;
+    for (const e of g.ents) if (e.kind === 'block' && !e.mv && Math.hypot(e.x - this.x, e.z - this.z) < 0.8) { this.held = true; break; }
+    const on = this.held || (p.onGround && Math.hypot(p.x - this.x, p.z - this.z) < 0.95 && Math.abs(p.y - this.y) < 0.5);
+    if (on !== this.on) { this.on = on; g.sfx('click'); if (on) g.ring(this.x, this.y + 0.1, this.z, 2.4, [1, 0.9, 0.5]); g.event('plate', this); }
+    this.down = damp(this.down, on ? 1 : 0, 14, dt);
+  }
+  draw(g) {
+    const mesh = kit(g, 'plate', () => new MB().lathe([[1.02, 0], [1.02, 0.08], [0.86, 0.17], [0.001, 0.17]], 10, { uRep: 2, color: (x, y, z, t) => shade(0.35 + 0.5 * t) }));
+    g.r.draw(mesh, g.mats.root, M4.trs(this.x, this.y - this.down * 0.1, this.z));
+    g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.2 - this.down * 0.1, this.z, g.time * 0.5, 0, 0, 0.8), { tint: this.on ? [1, 0.85, 0.3, 0.9] : [0.6, 0.9, 1, 0.3 + 0.12 * Math.sin(g.time * 3)] });
+  }
+}
+
+// ---------------------------------------------------------------- el molinillo: sólo gira con el vendaval de la hoja
+const pinMesh = () => {
+  const mb = new MB();
+  for (let k = 0; k < 4; k++) {
+    const a = k * TAU / 4, c = Math.cos(a), s = Math.sin(a), R = (x, y) => [x * c - y * s, x * s + y * c, 0], col = k % 2 ? [0.92, 0.66, 0.26, 1] : [0.8, 0.44, 0.18, 1], dk = [col[0] * 0.6, col[1] * 0.6, col[2] * 0.6, 1];
+    mb.quad([R(0.06, 0), R(0.5, -0.1), R(1.0, 0.28), R(0.34, 0.36)], [[0, 0], [1, 0], [1, 1], [0, 1]], [dk, col, col, col], [0, 0, 1]);
+    mb.quad([R(0.34, 0.36), R(1.0, 0.28), R(0.5, -0.1), R(0.06, 0)], [[0, 0], [1, 0], [1, 1], [0, 1]], [dk, dk, dk, dk], [0, 0, -1]);
+  }
+  return mb.lathe(sph(0.13, 0.13, 4), 6, { color: flat([0.35, 0.22, 0.12, 1]) });
+};
+export class Spinner {
+  constructor(s, g, id) { Object.assign(this, { x: s.x, y: s.y, z: s.z, id, r: 0.4, spin: 0, ang: Math.random() * 6, on: !!g.save.flags['spin_' + id], yaw: 0 }); g.world.solids.push({ x: s.x, z: s.z, r: 0.3, ent: this }); }
+  onGust(g, yaw, d) {
+    if (d > 6.5) return; this.spin = 1; g.sfx('whirr');
+    if (!this.on) { this.on = true; g.save.flags['spin_' + this.id] = 1; g.ring(this.x, this.y + 2, this.z, 3, [1, 0.9, 0.5]); g.event('spin', this); }
+  }
+  update(g, dt) { this.spin = Math.max(this.on ? 0.12 : 0, this.spin - dt * 0.3); this.ang += (0.5 + this.spin * 30) * dt; }
+  draw(g) {
+    const stem = kit(g, 'pinStem', () => { const mb = new MB(); tube(mb, [[0, 0, 0], [0.04, 1.0, 0], [0, 2.0, 0]], 0.07, 5, { color: () => shade(0.55) }); return mb; });
+    g.r.draw(stem, g.mats.twig, M4.trs(this.x, this.y, this.z));
+    g.r.draw(kit(g, 'pin', pinMesh), g.mats.plain, M4.trs(this.x, this.y + 2.0, this.z + 0.12, this.yaw, 0, this.ang, 0.95));
+    if (this.spin > 0.3) g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x, this.y + 2.0, this.z + 0.2, 0, PI / 2, 0, 1.6), { tint: [1, 0.85, 0.4, 0.3 * this.spin] });
+    g.shadow(this.x, this.z, 0.5);
+  }
+}
+
+// ---------------------------------------------------------------- campanillas gemelas: tienen que sonar a la vez
+export class Chime extends Bell {
+  constructor(s, g, id) { super(s, g, 'q' + id); this.rung = true; this.ring = 0; this.lockable = true; this.kind = 'chime'; }
+  onHit(g) {
+    this.swing = 1; this.ring = 3; g.sfx('bell'); g.fx.burst('spark', this.x, this.y + 1.2, this.z, 10, { speed: 2.5, up: 2, col: [1, 0.9, 0.5], size: 0.18, life: 0.6, grav: 2 });
+    g.event('chime', this); return false; // la sámara no se frena: puede alcanzar a la otra
+  }
+  update(g, dt) { super.update(g, dt); this.ring = Math.max(0, this.ring - dt); if (this.ring > 0) this.swing = Math.max(this.swing, 0.35); }
+  draw(g) {
+    super.draw(g);
+    if (this.ring > 0) g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.1, this.z, g.time * 2, 0, 0, 1.4 + 0.2 * Math.sin(g.time * 9)), { tint: [1, 0.85, 0.3, clamp(this.ring, 0, 1)] });
+  }
+}
+
+// ---------------------------------------------------------------- el tronco podrido: sólo cede a una bola con carrerilla
+export class RotLog {
+  constructor(s, g, id, turned) {
+    Object.assign(this, { x: s.x + (turned ? 0 : 1), y: s.y, z: s.z + (turned ? 1 : 0), id, r: 1.0, hittable: true, shake: 0, turned });
+    if (g.save.flags['log_' + id]) { this.dead = true; return; }
+    this.solids = [-1.3, 0, 1.3].map((o) => ({ x: this.x + (turned ? 0 : o), z: this.z + (turned ? o : 0), r: 0.85, ent: this })); g.world.solids.push(...this.solids);
+  }
+  smash(g) {
+    this.dead = true; for (const s of this.solids) s.off = true; g.save.flags['log_' + this.id] = 1; g.sfx('crack'); g.sfx('crash'); g.hitstop(0.07); g.cam.shake = Math.max(g.cam.shake, 0.4); g.input.rumble(1, 200);
+    g.fx.burst('leaf', this.x, this.y + 0.7, this.z, 26, { speed: 6, up: 6, col: [[0.42, 0.28, 0.16], [0.6, 0.42, 0.24], [0.3, 0.2, 0.12]], size: 0.16, life: 1.1, grav: 12 });
+    g.fx.burst('soft', this.x, this.y + 0.6, this.z, 16, { speed: 3.5, up: 2, col: [0.7, 0.6, 0.45], size: 0.4, life: 0.7, grav: 0, drag: 3, extra: { grow: 1.6 } });
+    g.loot(this.x, this.y + 0.6, this.z, { dew: 3 });
+  }
+  onHit(g, dmg, fx, fz, kb, src) { if (src === 'shock' || dmg >= 3) { this.smash(g); return true; } if (this.shake < 0.3) g.sfx('bonk'); this.shake = 1; return true; }
+  update(g, dt) {
+    this.shake = Math.max(0, this.shake - dt * 3); const p = g.player; if (p.state !== 'ball') return;
+    const ax = this.turned ? p.z - this.z : p.x - this.x, ac = this.turned ? p.x - this.x : p.z - this.z;
+    if (Math.abs(ax) < 2.3 && Math.abs(ac) < 1.35) { if (p.ballV > 9.5) this.smash(g); else { this.shake = 1; p.bonk(g, 1); } }
+  }
+  draw(g) {
+    const body = kit(g, 'rotlog', () => new MB().lathe([[0.001, -2.15], [0.62, -2.15], [0.74, -2.0], [0.7, -0.8], [0.78, 0.2], [0.7, 1.2], [0.74, 2.0], [0.62, 2.15], [0.001, 2.15]], 8, { uRep: 2, vRep: 2, color: (x, y, z, t, a, nx, ny, nz) => shade(0.34 + 0.34 * nz + 0.1 * Math.sin(y * 5), 0.5) }));
+    const k = Math.sin(g.time * 40) * this.shake * 0.05;
+    g.r.draw(body, g.mats.bark, M4.trs(this.x, this.y + 0.68, this.z + k, this.turned ? PI / 2 : 0, 0, PI / 2, 1));
+    g.shadow(this.x, this.z, 1.6);
+  }
+}
+
+// ---------------------------------------------------------------- el soplillo: un pedo de lobo que sopla hacia arriba
+export class Updraft {
+  constructor(s, g, h = 9) { Object.assign(this, { x: s.x, y: s.y, z: s.z, h, r: 1.9, puff: 0 }); }
+  update(g, dt) {
+    const p = g.player, T = g.time, d = Math.hypot(p.x - this.x, p.z - this.z), inCol = d < this.r && p.y < this.y + this.h && p.y > this.y - 0.5;
+    if (inCol && !p.onGround && !p.swim && !p.busy && g.save.flags.leaf && g.input.held('jump') && p.state === 'idle') {
+      p.vy = damp(p.vy, 7.2, 6, dt); p.glide = true; p.airT = 1; this.puff = 1;
+      if (!this.hum || T - this.hum > 0.5) { this.hum = T; g.sfx('whirr'); }
+    }
+    this.puff = Math.max(0, this.puff - dt * 2);
+    if (Math.random() < dt * 22) { const a = Math.random() * TAU, q = Math.random() * this.r * 0.8; g.fx.add(Math.random() < 0.25 ? 'spark' : 'soft', { x: this.x + Math.cos(a) * q, y: this.y + 0.5, z: this.z + Math.sin(a) * q, vx: Math.cos(a) * 0.3, vy: 3.2 + Math.random() * 2.5, vz: Math.sin(a) * 0.3, size: 0.09 + Math.random() * 0.08, life: this.h / 4.4, r: 1, g: 1, b: 0.9, a: 0.5, fadeIn: 0.15 }); }
+  }
+  draw(g) {
+    const mesh = kit(g, 'puff', () => new MB().lathe([[0.001, 0], [0.34, 0.03], [0.6, 0.24], [0.66, 0.5], [0.5, 0.78], [0.22, 0.9], [0.16, 0.98], [0.001, 0.96]], 9, { uRep: 2, color: (x, y, z, t, a, nx, ny) => shade(0.5 + 0.38 * ny) }));
+    const b = 1 + Math.sin(g.time * 5) * 0.05 + this.puff * 0.12;
+    g.r.draw(mesh, g.mats.shroomStem, M4.trs(this.x, this.y - 0.03, this.z, 0, 0, 0, 1.15 * b, 1.15 / b, 1.15 * b));
+    g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.08, this.z, -g.time * 0.8, 0, 0, this.r * 0.95), { tint: [1, 1, 0.8, 0.35 + 0.15 * Math.sin(g.time * 4)] });
+  }
+}
+
+// ---------------------------------------------------------------- la llave de agua: sube y baja el nivel
+export class Valve {
+  constructor(s, g) {
+    const id = g.world.def.id; Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 0.6, prompt: 'Girar', ang: 0, spin: 0, on: !!g.save.flags['valve_' + id], zid: id });
+    g.world.solids.push({ x: s.x, z: s.z, r: 0.45, ent: this }); if (this.on) g.world.waterOff = g.world.waterT = g.world.def.waterHi;
+  }
+  get canInteract() { return this.spin < 0.05; }
+  interact(g) {
+    this.on = !this.on; this.spin = 1; g.save.flags['valve_' + this.zid] = this.on ? 1 : 0; g.world.waterT = this.on ? g.world.def.waterHi : 0;
+    g.sfx('whirr'); g.sfx('gate'); g.sfx('splash'); g.cam.shake = Math.max(g.cam.shake, 0.25); g.input.rumble(0.5, 400); g.event('valve', this); g.saveGame();
+  }
+  update(g, dt) { this.spin = Math.max(0, this.spin - dt * 0.6); this.ang += this.spin * 9 * dt * (this.on ? 1 : -1); }
+  draw(g) {
+    const stem = kit(g, 'valveStem', () => { const mb = new MB(); tube(mb, [[0, 0, 0], [0, 0.5, 0.03], [0, 1.0, 0]], (t) => 0.1 - 0.03 * t, 6, { color: () => shade(0.5) }); return mb.lathe([[0.34, 0], [0.3, 0.1], [0.12, 0.16], [0.001, 0.16]], 7, { color: () => shade(0.4) }); });
+    const wheel = kit(g, 'valveWheel', () => { const mb = new MB(); for (let k = 0; k < 5; k++) { const a = k * TAU / 5; mb.add(new MB().lathe(sph(0.2, 0.07, 3), 6, { color: lit([0.42, 0.72, 0.9]) }), M4.trs(Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36, -a, 0, 0, 1.5, 1, 0.8)); } return mb.lathe(sph(0.14, 0.12, 4), 6, { color: lit([1, 0.85, 0.35]) }); });
+    g.r.draw(stem, g.mats.twig, M4.trs(this.x, this.y, this.z)); g.r.draw(wheel, g.mats.plain, M4.trs(this.x, this.y + 1.05, this.z, this.ang));
+    g.shadow(this.x, this.z, 0.5);
+  }
+}
+
+// ---------------------------------------------------------------- Don Sapo: el tendero de la charca
+const toadBody = () => {
+  const skin = (x, y, z, t, a, nx, ny) => { if (ny < -0.15 || (z > 0.2 && y < 0.34)) return [0.9, 0.86, 0.6, 1]; const w = Math.sin(x * 23) * Math.sin(z * 19 + y * 9) > 0.72 ? 0.78 : 1, k = (0.62 + 0.4 * ny) * w; return [0.5 * k, 0.62 * k, 0.26 * k, 1]; };
+  const mb = new MB().lathe([[0.001, 0], [0.5, 0.02], [0.72, 0.22], [0.74, 0.46], [0.6, 0.72], [0.36, 0.88], [0.001, 0.92]], 11, { warp: (x, y, z) => [x * 1.08, y, z * 0.96 + y * 0.12], color: skin });
+  for (const s of [-1, 1]) {
+    mb.add(new MB().lathe(sph(0.17, 0.17, 4), 8, { color: skin }), M4.trs(s * 0.3, 0.9, 0.22));
+    mb.add(new MB().lathe(sph(0.26, 0.13, 4), 7, { color: skin }), M4.trs(s * 0.62, 0.12, 0.3, s * 0.5, 0, 0, 1, 1, 1.5));
+    mb.add(new MB().lathe(sph(0.3, 0.2, 4), 7, { color: skin }), M4.trs(s * 0.62, 0.2, -0.3, 0, 0, 0, 1, 1, 1.5));
+  }
+  return mb;
+};
+const toadEye = () => { const mb = new MB().lathe(sph(0.115, 0.115, 4), 8, { color: flat([1, 0.86, 0.3, 1]) }); return mb.add(new MB().lathe(sph(0.05, 0.085, 3), 6, { color: flat([0.05, 0.05, 0.06, 1]) }), M4.trs(0, 0, 0.08)); };
+const toadLid = () => new MB().lathe(sph(0.13, 0.13, 4), 8, { arc: PI, color: flat([0.4, 0.5, 0.2, 1]) });
+const toadSac = () => new MB().lathe(sph(0.3, 0.26, 5), 9, { color: (x, y, z, t, a, nx, ny) => { const k = 0.8 + 0.2 * ny; return [0.96 * k, 0.9 * k, 0.62 * k, 1]; } });
+const toadPad = () => { const mb = new MB(); mb.lathe([[0.001, 0.0], [0.5, 0.03], [0.56, 0.0], [0.001, -0.03]], 9, { arc: TAU * 0.9, color: (x, y, z, t) => [0.26 + 0.2 * t, 0.56 + 0.16 * t, 0.2, 1] }); return mb.lathe(sph(0.09, 0.07, 3), 6, { cy: 0.07, color: flat([1, 0.8, 0.9, 1]) }); };
+export class Toad extends Npc {
+  constructor(s, g) { super(s, g, 'toad'); this.r = 1.0; this.hy = 1.35; this.headF = 0.3; this.bl = 2; }
+  draw(g) {
+    const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT, br = Math.sin(T * 1.9);
+    let sy = 1 + br * 0.025, lean = 0, hop = 0, sac = 0.25 + 0.2 * Math.max(0, br) + talk * (0.5 + 0.4 * Math.sin(T * 17)), lid = 0.3;
+    if (e === 'puff') { const k = Math.sin(clamp(et / 0.9, 0, 1) * PI); sac += k * 0.9; sy += k * 0.08; } else if (e === 'lean') lean = 0.2 * smooth(0, 0.4, et);
+    else if (e === 'hop') hop = Math.abs(Math.sin(et * 7)) * 0.32 * Math.exp(-et * 1.4); else if (e === 'no') lean = -0.1; else if (e === 'laugh') { sy += Math.sin(et * 20) * 0.04 * Math.exp(-et); sac += 0.4 * Math.exp(-et); lid = 0.7; }
+    this.bl -= g.dt || 0; if (this.bl < -0.14) this.bl = 1.5 + Math.random() * 3; if (this.bl < 0) lid = 1;
+    const M = M4.trs(this.x, this.y + hop, this.z, this.yaw, lean, 0, 1.25 / Math.sqrt(sy), 1.25 * sy, 1.25 / Math.sqrt(sy));
+    g.r.draw(kit(g, 'toad', toadBody), m, M);
+    g.r.draw(kit(g, 'toadSac', toadSac), m, M4.mul(M, M4.trs(0, 0.3, 0.52, 0, 0, 0, 0.6 + sac * 0.75, 0.5 + sac * 0.7, 0.4 + sac * 0.8)));
+    for (const s of [-1, 1]) { g.r.draw(kit(g, 'toadEye', toadEye), m, M4.mul(M, M4.trs(s * 0.3, 0.95, 0.3, s * 0.25, -0.1, 0))); g.r.draw(kit(g, 'toadLid', toadLid), m, M4.mul(M, M4.trs(s * 0.3, 0.95, 0.3, s * 0.25, -1.5 + lid * 1.35, 0, 1, 1, 1))); }
+    g.r.draw(kit(g, 'toadPad', toadPad), m, M4.mul(M, M4.trs(0, 0.95 + (this.cap ? this.cap.step(0, g.dt || 0) : 0), -0.02, 0.4, -0.12, 0.06, 1.15)));
+    g.shadow(this.x, this.z, 1.3);
+  }
+}
+
+// ---------------------------------------------------------------- bichos de paso: no hacen nada, pero están
+const flyMesh = () => { const mb = new MB(), c = [1, 1, 1, 1], d = [0.7, 0.7, 0.7, 1]; mb.quad([[0, 0, -0.1], [0.24, 0, -0.16], [0.26, 0, 0.12], [0, 0, 0.08]], [[0, 0], [1, 0], [1, 1], [0, 1]], [d, c, c, d], [0, 1, 0]); mb.quad([[0, 0, 0.08], [0.26, 0, 0.12], [0.24, 0, -0.16], [0, 0, -0.1]], [[0, 0], [1, 0], [1, 1], [0, 1]], [d, c, c, d], [0, -1, 0]); return mb; };
+const bugMesh = () => new MB().lathe([[0.001, 0], [0.13, 0.0], [0.15, 0.05], [0.1, 0.12], [0.001, 0.14]], 7, { color: (x, y, z) => (z > 0.08 ? [0.08, 0.07, 0.08, 1] : (Math.abs(Math.abs(x) - 0.07) < 0.03 && Math.abs(z + 0.02) < 0.035) ? [0.08, 0.07, 0.08, 1] : [0.86, 0.16, 0.1, 1]) });
+const frogMesh = () => { const mb = new MB().lathe(sph(0.2, 0.15, 5), 8, { cy: 0.15, color: (x, y, z, t, a, nx, ny) => (ny < -0.2 ? [0.86, 0.9, 0.62, 1] : [0.3 + 0.1 * ny, 0.62 + 0.15 * ny, 0.22, 1]) }); for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.07, 0.07, 3), 6, { color: flat([0.34, 0.66, 0.24, 1]) }), M4.trs(s * 0.1, 0.29, 0.1)); mb.add(new MB().lathe(sph(0.035, 0.04, 3), 5, { color: flat([0.05, 0.05, 0.06, 1]) }), M4.trs(s * 0.11, 0.3, 0.15)); mb.add(new MB().lathe(sph(0.1, 0.05, 3), 6, { color: flat([0.26, 0.54, 0.2, 1]) }), M4.trs(s * 0.2, 0.05, -0.08, 0, 0, 0, 1, 1, 1.6)); } return mb; };
+export class Critter {
+  constructor(kind, x, y, z) { Object.assign(this, { kind2: kind, x, y, z, hx: x, hz: z, hy: y, t: Math.random() * 20, yaw: Math.random() * TAU, run: 0, vy: 0, air: false, col: [[1, 0.85, 0.3], [0.95, 0.5, 0.25], [0.7, 0.8, 1], [1, 1, 1]][Math.floor(Math.random() * 4)] }); }
+  update(g, dt) {
+    this.t += dt; const p = g.player, w = g.world, pd = Math.hypot(p.x - this.x, p.z - this.z), k = this.kind2;
+    if (k === 'butterfly') {
+      const a = this.t * 0.6, flee = pd < 2.2 ? 1 : 0; this.away = damp(this.away || 0, flee, 3, dt);
+      const tx = this.hx + Math.sin(a) * 2.6 + Math.sin(a * 2.3) * 1.2, tz = this.hz + Math.cos(a * 0.8) * 2.6, nx = damp(this.x, tx, 1.5, dt), nz = damp(this.z, tz, 1.5, dt);
+      this.yaw = Math.atan2(nx - this.x, nz - this.z); this.x = nx; this.z = nz; this.y = this.hy + 1.0 + Math.sin(this.t * 2.2) * 0.35 + this.away * 1.6;
+    } else if (k === 'bug') {
+      if (pd < 2.2 && this.run <= 0) { this.run = 0.9; this.yaw = Math.atan2(this.x - p.x, this.z - p.z) + (Math.random() - 0.5); }
+      if (this.run > 0) { this.run -= dt; w.move(this, Math.sin(this.yaw) * 4 * dt, Math.cos(this.yaw) * 4 * dt, 0.15, { noDrop: true, noWater: true }); this.y = w.hAt(this.x, this.z); }
+      else if (Math.sin(this.t * 0.7 + this.hx) > 0.92) { w.move(this, Math.sin(this.yaw) * 0.5 * dt, Math.cos(this.yaw) * 0.5 * dt, 0.15, { noDrop: true, noWater: true }); this.y = w.hAt(this.x, this.z); }
+    } else if (k === 'frog') {
+      if (!this.air && (pd < 3 || Math.sin(this.t * 0.31 + this.hx) > 0.985)) { this.air = true; this.vy = 5.5; this.yaw = pd < 3 ? Math.atan2(this.x - p.x, this.z - p.z) + (Math.random() - 0.5) * 0.8 : Math.random() * TAU; if (Math.random() < 0.5) g.sfx('croak'); }
+      if (this.air) {
+        const nx = this.x + Math.sin(this.yaw) * 4 * dt, nz = this.z + Math.cos(this.yaw) * 4 * dt; if (!w.isWall(nx, nz) && w.hAt(nx, nz) < this.y + 0.6) { this.x = nx; this.z = nz; }
+        this.vy -= 22 * dt; this.y += this.vy * dt; const gy = Math.max(w.hAt(this.x, this.z), w.waterAt(this.x, this.z) - 0.1);
+        if (this.y <= gy && this.vy < 0) { this.y = gy; this.air = false; if (w.waterAt(this.x, this.z) > w.hAt(this.x, this.z)) { g.ring(this.x, gy + 0.12, this.z, 1, [0.8, 1, 1]); if (pd < 12) g.sfx('step'); } }
+      } else { const wy = w.waterAt(this.x, this.z) - 0.1; if (wy > w.hAt(this.x, this.z)) this.y = wy + Math.sin(this.t * 2) * 0.02; }
+    } else { // luciérnaga
+      this.x = this.hx + Math.sin(this.t * 0.4) * 1.8; this.z = this.hz + Math.cos(this.t * 0.33) * 1.8; this.y = this.hy + 1.2 + Math.sin(this.t * 0.9) * 0.5;
+    }
+  }
+  draw(g) {
+    const k = this.kind2, T = g.time;
+    if (k === 'butterfly') {
+      const m = kit(g, 'fly', flyMesh), f = Math.sin(T * 22 + this.hx) * 1.0, tint = { tint: [this.col[0], this.col[1], this.col[2], 1] };
+      g.r.draw(m, g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, 0, f, 1), tint); g.r.draw(m, g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, 0, PI - f, 1), tint);
+    } else if (k === 'bug') g.r.draw(kit(g, 'ladybug', bugMesh), g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, 0, 0, 1.1));
+    else if (k === 'frog') { const s = this.air ? 1.2 : 1 + Math.sin(T * 3 + this.hx) * 0.06; g.r.draw(kit(g, 'frog', frogMesh), g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, this.air ? -0.4 : 0, 0, 1.1, 1.1 * s, 1.1 * (this.air ? 1.3 : 1))); if (!this.air) g.shadow(this.x, this.z, 0.3, this.y); }
+    else g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.mul(M4.trs(this.x, this.y, this.z, g.cam.yaw, PI / 2, 0, 0.3 + 0.1 * Math.sin(T * 4 + this.hx)), M4.ident()), { tint: [0.9, 1, 0.5, 0.5 + 0.4 * Math.sin(T * 2.3 + this.hz)] });
+  }
+}
+// Reparte los bichos de paso por la zona.
+export function populate(g) {
+  const w = g.world, def = w.def, want = def.critters || (def.theme === 'forest' ? { butterfly: 7, bug: 7 } : { firefly: 10 });
+  for (const kind in want) for (let n = 0, tries = 0; n < want[kind] && tries < 400; tries++) {
+    const i = Math.floor(Math.random() * w.W), j = Math.floor(Math.random() * w.H), x = (i + 0.5) * CELL, z = (j + 0.5) * CELL, k = j * w.W + i;
+    if (w.wall[k] || w.vd[k]) continue; const wet = w.water[k];
+    if (kind === 'frog') { if (wet) continue; let near = false; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (j + b) * w.W + i + a; if (w.water[q]) near = true; } if (!near) continue; } else if (wet && kind === 'bug') continue;
+    g.spawn(new Critter(kind, x, wet ? w.waterAt(x, z) : w.hAt(x, z), z)); n++;
+  }
+}

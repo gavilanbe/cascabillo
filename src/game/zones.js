@@ -2,6 +2,7 @@
 // Rampas: ^ v < > (hacia dónde suben). El agua es la altura «1».
 import { props } from './models.js';
 import { MB, shade } from '../engine/mesh.js';
+import { ZONES2 } from './zones2.js';
 
 const blank = (w, n) => Array.from({ length: n }, () => '.'.repeat(w));
 const wallRows = (w, n) => Array.from({ length: n }, () => '#'.repeat(w));
@@ -25,8 +26,8 @@ export const ZONES = {
       '###3#2222222222221111###',
       '###3#22222222222222#####',
       '##4444222222222222222###',
-      '##4444222222222222222###',
-      '##4444222222222222222###',
+      '444444222222222222222222',
+      '444444222222222222222222',
       '##4444222222222222222###',
       '####22222222222222222###',
       '#####222222222222222####',
@@ -56,8 +57,8 @@ export const ZONES = {
       '...........pp...........',
       ...blank(24, 5),
     ],
-    spawns: { start: [24, 30.5, Math.PI], north: [24, 4.5, 0] },
-    exits: [{ x0: 21, x1: 27, z0: -1, z1: 1.3, to: 'arroyo', spawn: 'south' }],
+    spawns: { start: [24, 30.5, Math.PI], north: [24, 4.5, 0], west: [3.6, 28, Math.PI / 2], east: [44.4, 28, -Math.PI / 2] },
+    exits: [{ x0: 21, x1: 27, z0: -1, z1: 1.3, to: 'arroyo', spawn: 'south' }, { x0: -2, x1: 1.3, z0: 26, z1: 30, to: 'hondonada', spawn: 'east' }, { x0: 46.7, x1: 50, z0: 26, z1: 30, to: 'helechal', spawn: 'west' }],
     falls: [{ x: 41.9, z: 17, dir: -Math.PI / 2, y0: 1.35, y1: 5.6, w: 1.7 }],
     rays: [{ x: 23, z: 21, y: 1.5, r: 2.6, h: 17 }, { x: 9, z: 29, y: 3, r: 1.8, h: 12 }],
     build(w, set, rnd) {
@@ -65,7 +66,7 @@ export const ZONES = {
     },
   },
   arroyo: {
-    id: 'arroyo', name: 'El Arroyo', theme: 'forest', sky: 'sky', song: 'arroyo', current: [0.9, 0],
+    id: 'arroyo', name: 'El Arroyo', theme: 'forest', sky: 'sky', song: 'arroyo', current: [0.9, 0], currentEnd: 40,
     env: { fogC: [0.5, 0.72, 0.62], fogP: [16, 84, 0.9], grade: [1.0, 1.02, 0.97], tint: [1, 1, 1, 1], amb: [0.8, 0.84, 0.78], lcol: [0.5, 0.48, 0.36] },
     cam: { dist: 6.8, pitch: 0.44 },
     h: [
@@ -83,8 +84,8 @@ export const ZONES = {
       '###22222222222222222##22##',
       '###22222222222222222##22##',
       '##1111111111111111111111##',
-      '##1111111111111111111111##',
-      '##1111111111111111111111##',
+      '##111111111111111111111111',
+      '##111111111111111111111111',
       '###11111111111111111111###',
       '###222222222222222222#####',
       '###2222222222222222222####',
@@ -133,9 +134,9 @@ export const ZONES = {
       '............pp............',
       '............pp............',
     ],
-    spawns: { south: [26, 64.5, Math.PI], mouth: [26, 17.5, 0] },
-    exits: [{ x0: 23, x1: 29, z0: 66.8, z1: 70, to: 'claro', spawn: 'north' }, { x0: 24.4, x1: 27.6, z0: 13, z1: 15.7, to: 'tocon', spawn: 'south' }],
-    falls: [{ x: 4.1, z: 39, dir: Math.PI / 2, y0: 1.35, y1: 6.4, w: 2.4 }, { x: 47.9, z: 38, dir: -Math.PI / 2, y0: 1.35, y1: 4.8, w: 1.5 }],
+    spawns: { south: [26, 64.5, Math.PI], mouth: [26, 17.5, 0], east: [47, 38, -Math.PI / 2] },
+    exits: [{ x0: 23, x1: 29, z0: 66.8, z1: 70, to: 'claro', spawn: 'north' }, { x0: 24.4, x1: 27.6, z0: 13, z1: 15.7, to: 'tocon', spawn: 'south', need: 'sealOpen' }, { x0: 50.7, x1: 54, z0: 36, z1: 40, to: 'charca', spawn: 'west' }],
+    falls: [{ x: 4.1, z: 39, dir: Math.PI / 2, y0: 1.35, y1: 6.4, w: 2.4 }],
     rays: [{ x: 26, z: 19, y: 2.25, r: 3.2, h: 20 }, { x: 12, z: 52, y: 1.5, r: 2.4, h: 16 }, { x: 40, z: 50, y: 1.5, r: 2, h: 15 }],
     build(w, set, rnd) {
       props.bigStump(set, 26, 2.25, 6, rnd); w.solids.push({ x: 26, z: 6, r: 8.55 });
@@ -227,3 +228,4 @@ export const ZONES = {
     },
   },
 };
+Object.assign(ZONES, ZONES2);

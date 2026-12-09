@@ -326,7 +326,7 @@ export class UI {
     }
     c.save(); this.glyphs(d, bx + pad, by + (d.lines > 2 ? 58 : d.lines > 1 ? 70 : 90) * s, 37 * s, 25, font, SEPIA, acc, T); c.restore(); c.globalAlpha = 1;
     if (d.done && d.choice) d.choice.forEach((ch, k) => {
-      const sel = k === d.sel, cw = (sel ? 228 : 204) * s, chh = 46 * s, cx = bx + bw - 122 * s, cy = by - 42 * s - (d.choice.length - 1 - k) * 58 * s - (left ? 0 : 34 * s);
+      c.font = `700 ${Math.round(23 * s)}px ${FAT}`; const tw = Math.max(...d.choice.map((q) => c.measureText(q).width)) + 60 * s, sel = k === d.sel, cw = Math.max(204 * s, tw) + (sel ? 24 * s : 0), chh = 46 * s, cx = bx + bw - 20 * s - cw / 2 - (sel ? 0 : 12 * s), cy = by - 42 * s - (d.choice.length - 1 - k) * 58 * s - (left ? 0 : 34 * s);
       this.plank(cx, cy, cw, chh, 30, { tint: sel ? [1.2, 1.15, 1.05, 1] : [0.62, 0.58, 0.54, 1] });
       if (sel) this.blade3(cx - cw / 2 - 30 * s + Math.sin(T * 6) * 3 * s, cy, 56 * s, -1.57, 50);
       this.fat(ch, cx, cy + 1 * s, sel ? 23 : 21, { align: 'center', base: 'middle', a: sel ? 1 : 0.8 });
@@ -363,7 +363,7 @@ export class UI {
     const lx = bx + 78 * s, ink = (str, x, yy, z, o = {}) => { c.font = `${o.it ? 'italic ' : ''}${o.w || 600} ${Math.round(z * s)}px ${o.font || TITLE_FONT}`; c.textAlign = o.align || 'center'; c.textBaseline = 'middle'; c.fillStyle = o.col || SEPIA; c.globalAlpha = o.a ?? 1; c.fillText(str, x, yy); c.globalAlpha = 1; };
     this.sapTwig(lx + 12 * s, by + 86 * s, sv.maxHp / 2, sv.hp, T, { r: 15, z: Z + 30 });
     let y = by + 212 * s; this.drop3(lx + 14 * s, y, 16 * s, 'dew', 1, Z + 50); this.fat(String(sv.dew), lx + 42 * s, y + 3 * s, 30, { base: 'middle' });
-    if (f.husks) { this.acorn3(lx + 172 * s, y, 30 * s, Z + 50, true); this.fat(`${f.husks}/7`, lx + 198 * s, y + 3 * s, 30, { base: 'middle' }); }
+    if (f.husks) { this.acorn3(lx + 172 * s, y, 30 * s, Z + 50, true); this.fat(`${f.husks}/12`, lx + 198 * s, y + 3 * s, 30, { base: 'middle' }); }
     y = by + 316 * s; const R = 46 * s;
     this.slice(lx + R, y, R, Z + 26, f.leaf ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.leaf) { this.blade3(lx + R, y, R * 1.55, -0.6, Z + 70); ink('La Marcescente', lx + R, y + R + 24 * s, 18, { it: true }); }
     this.slice(lx + R * 3 + 44 * s, y, R, Z + 26, f.samara ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.samara) { this.samara3(lx + R * 3 + 44 * s, y, R * 1.1, Z + 70); ink('Sámara', lx + R * 3 + 44 * s, y + R + 24 * s, 18, { it: true }); }
@@ -373,7 +373,7 @@ export class UI {
     c.lineCap = 'round'; c.lineWidth = 3.4 * s; c.setLineDash([2 * s, 9 * s]); for (let k = 0; k < 3; k++) { c.strokeStyle = k < reach ? '#b0481a' : 'rgba(90,56,20,0.4)'; c.beginPath(); c.moveTo(nx(k), ny(k)); c.bezierCurveTo(nx(k) + mw / 9, ny(k) - 22 * s, nx(k + 1) - mw / 9, ny(k + 1) + 22 * s, nx(k + 1), ny(k + 1)); c.stroke(); } c.setLineDash([]); c.lineCap = 'butt';
     Zs.forEach((q, k) => { const x = nx(k), yy = ny(k), on = k <= reach; c.beginPath(); c.arc(x, yy, (k === cur ? 11 : 9) * s, 0, 7); c.fillStyle = on ? '#b0481a' : '#e8d7a8'; c.fill(); c.lineWidth = 2.6 * s; c.strokeStyle = on ? OUT : 'rgba(90,56,20,0.6)'; c.stroke(); ink(q[1], x, yy + 30 * s, 17, { w: k === cur ? 700 : 500, a: on ? 1 : 0.5 }); if (k === cur) this.acorn3(x, yy - 36 * s - Math.abs(Math.sin(T * 3.2)) * 7 * s, 26 * s, Z + 60); });
     // y las teclas, en fichas
-    const rows = [['W A S D', 'Mover'], ['J', 'Hoja', 'leaf'], ['L', 'Sombrero'], ['I', 'Sámara', 'samara'], ['K', 'Rodar · Hablar'], ['Mayús', 'Fijar'], ['Q E', 'Cámara']].filter((q) => !q[2] || f[q[2]]), half = Math.ceil(rows.length / 2);
+    const rows = [['W A S D', 'Mover'], ['J', 'Hoja', 'leaf'], ['L', 'Sombrero'], ['I', 'Sámara', 'samara'], ['K', 'Rodar · Hablar'], ['Espacio', 'Saltar · Planear'], ['Mayús', 'Fijar'], ['Q E', 'Cámara']].filter((q) => !q[2] || f[q[2]]), half = Math.ceil(rows.length / 2);
     this.zk = Z + 30; rows.forEach((q, k) => { const col = k < half ? 0 : 1, x = x0 - 26 * s + col * 222 * s, yy = by + 236 * s + (k - col * half) * 46 * s, kh = 29 * s, kw = Math.round(this.keyW(q[0], kh)); this.key(q[0], x + 88 * s - kw, yy, kh); ink(q[1], x + 100 * s, yy + 1 * s, 19, { align: 'left', font: UI_FONT, w: 600 }); });
     this.zk = null; this.hints([['Intro', 'Seguir'], ['M', 'Sonido']], W / 2, by + bh + 2 * s, 1, 19, Z + 50);
     this.ungroup();
