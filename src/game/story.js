@@ -1,5 +1,5 @@
 // La historia: diálogos, escenas y lo que pasa en cada zona.
-import { clamp, lerp, smooth, TAU } from '../engine/math.js';
+import { clamp, lerp, smooth, damp, M4, TAU } from '../engine/math.js';
 import { Weevil } from './enemies.js';
 import { Pickup, HeartContainer, Jay, Sprout, Lore, Chest, Gate } from './entities.js';
 import { JINGLES, SONGS } from './music.js';
@@ -7,6 +7,10 @@ import { ZONES } from './zones.js';
 import { ICONS, PINES } from './things.js';
 
 const PI = Math.PI;
+// Figurantes de las escenas: una malla con su pequeña vida, sin choques ni trato.
+class Actor { constructor(o) { Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, rx: 0, rz: 0, sc: 1, tint: null }, o); } update(g, dt) { if (this.tick) this.tick(g, dt, this); } draw(g) { if (!(this.wait > 0)) this.fn(g, this); } }
+const GREY = [0.5, 0.5, 0.53, 1];
+const acornDraw = (g, a) => { const H = g.G.hero, m = g.mats, M = M4.trs(a.x, a.y + Math.abs(a.rz) * 0.2, a.z, a.yaw, a.rx, a.rz, a.sc), o = a.tint ? { tint: a.tint } : null; g.r.draw(H.body, m.acorn, M, o); g.r.draw(H.cap, m.cap, M4.mul(M, M4.trs(0, 0.8, 0)), o); g.shadow(a.x, a.z, 0.62 * a.sc, a.gy); };
 // Las hermanas: cada cáscara hueca tuvo nombre y un plan.
 const SIS = {
   claro1: ['Brezo', 'Quería ser sombra para los caracoles.'],
@@ -94,20 +98,89 @@ function* cineTo(g, e, t, dur) { e = fit(g, e, t); const c = g.cam.cine || { e: 
 
 export class Story {
   // ------------------------------------------------------------ arranque
+  // El prólogo, en seis láminas: la Encina, el arrendajo, el brote, los gorgojos, el cielo vacío, el Tocón y la última.
+  *prologue(g) {
+    const p = g.player, ui = g.ui, f = g.save.flags, env = g.r.env, W = () => g.world;
+    const cap = (t) => { ui.plate = { text: t, t: 0 }; };
+    const cut = function* (fn) { ui.plate = null; yield* tween(g, 0.45, (k) => { ui.black = k; }); fn(); yield 0.2; yield* tween(g, 0.6, (k) => { ui.black = 1 - k; }); };
+    const st = this, side = function* (it) { for (;;) { if (!st.proOn) return; const r = it.next(); if (r.done) return; yield r.value; } };
+    const spots = [[19.5, 30.5], [22.2, 28.4], [27.6, 29.2], [29.8, 32.4], [17.4, 33.2], [25.4, 31.4], [21, 33.4]], acs = [];
+    const acorn = (k, o) => g.spawn(new Actor(Object.assign({ x: spots[k][0], z: spots[k][1], gy: W().hAt(spots[k][0], spots[k][1]), yaw: k * 1.7, sc: 0.86 + (k % 3) * 0.07, fn: acornDraw }, o)));
+    let leaves = true; g.run((function* () { while (leaves && st.proOn) { if (Math.random() < 0.5) g.fx.add('leaf', { x: 10 + Math.random() * 28, y: 9 + Math.random() * 4, z: 22 + Math.random() * 18, vx: 0.6 + Math.random(), vy: -1.2, vz: (Math.random() - 0.5), grav: 0.5, drag: 0.4, size: 0.13 + Math.random() * 0.08, life: 6, r: 0.92, g: 0.5 + Math.random() * 0.2, b: 0.16, spin: 3 }); yield; } })());
+    // I · cada otoño
+    g.audio.play(SONGS.final, 0.8); cine(g, [24, 2.0, 21.5], [24, 11.5, 38.4]); yield 0.4;
+    for (let k = 0; k < spots.length; k++) acs[k] = acorn(k, { y: 14 + k * 0.6, vy: 0, wait: 2.1 + k * 0.42, land: 0, tick(g2, dt, a) {
+      if (a.held || a.done) return; if (a.wait > 0) { a.wait -= dt; return; }
+      if (a.land < 3) { a.vy -= 26 * dt; a.y += a.vy * dt; a.rx += dt * 6; if (a.y < a.gy) { a.y = a.gy; a.vy = -a.vy * 0.36; a.land++; a.sq = 1; if (a.land === 1) { g2.sfx('hop'); g2.fx.burst('soft', a.x, a.gy + 0.1, a.z, 5, { speed: 1.6, up: 0.6, col: [0.8, 0.76, 0.6], size: 0.2, life: 0.4, grav: 0 }); } } }
+      else { a.y = a.gy; a.rx = damp(a.rx, Math.round(a.rx / TAU) * TAU, 9, dt); }
+    } });
+    yield* tween(g, 1.3, (k) => { ui.black = 1 - k; }); cap('Cada otoño, la *Encina* suelta sus bellotas.');
+    yield* cineTo(g, [24, 4.0, 20.5], [24, 2.0, 32], 6.2); yield 1.2;
+    // II · el arrendajo
+    const ground = W().hAt(27, 29); let jay = null;
+    yield* cut(() => { cine(g, [43, 4.2, 15.5], [27.5, 5.2, 29.5]); jay = g.spawn(new Jay(2, 19, 6)); jay.shadowY = ground; });
+    cap('Y cada otoño, el *arrendajo* las entierra lejos, una a una.'); g.sfx('jay');
+    { const A = acs[2], lx = A.x - 1.8, lz = A.z - 2.4, x0 = jay.x, y0 = jay.y, z0 = jay.z; jay.yaw = Math.atan2(lx - x0, lz - z0);
+      yield* tween(g, 2.3, (k, l) => { jay.x = lerp(x0, lx, k); jay.z = lerp(z0, lz, k); jay.y = lerp(y0, ground, k * k * (3 - 2 * k)) + Math.sin(l * PI) * 1.5; jay.pitch = -0.3 * (1 - l); jay.perch = smooth(0.82, 1, l); });
+      jay.y = ground; g.sfx('land'); g.cam.shake = 0.12; jay.yaw = Math.atan2(A.x - jay.x, A.z - jay.z); yield 0.7;
+      yield* tween(g, 0.3, (k) => { jay.pitch = 0.7 * k; }); A.held = true; g.sfx('hollow');
+      const carry = () => { const d = 2.3 - jay.pitch * 0.5, h = 5.0 - jay.pitch * 3.4; A.x = jay.x + Math.sin(jay.yaw) * d; A.z = jay.z + Math.cos(jay.yaw) * d; A.y = jay.y + h; A.gy = ground; A.rx = 0; };
+      yield* tween(g, 0.35, (k) => { jay.pitch = 0.7 * (1 - k); carry(); }); let t = 0; while (t < 0.6) { t += g.dt; carry(); yield; }
+      const x1 = jay.x, z1 = jay.z; g.sfx('wind'); jay.yaw = -PI / 2 - 0.2;
+      yield* tween(g, 2.4, (k, l) => { jay.perch = 1 - smooth(0, 0.18, l); jay.x = lerp(x1, -14, l * l); jay.z = lerp(z1, z1 - 6, l); jay.y = ground + 20 * l * l + Math.sin(l * PI) * 2; jay.pitch = -0.35 * smooth(0, 0.4, l); carry(); g.cam.cine.t = [lerp(27.5, 20, k), lerp(5.2, 9, k), 29.5]; });
+      A.dead = true; jay.dead = true; }
+    // el brote
+    let sp = null;
+    yield* cut(() => { const x = 15.5, z = 24, y = W().hAt(x, z); sp = g.spawn(new Sprout(x, y, z)); cine(g, [x + 2.6, y + 1.2, z - 3], [x, y + 0.9, z]); });
+    cap('Así es como *camina* un bosque.'); g.sfx('grow');
+    { const e0 = g.cam.cine.e.slice(); yield* tween(g, 3.6, (k, l) => { sp.grow = smooth(0, 1, l * 1.15); g.cam.cine.e = [e0[0] - k * 0.5, e0[1] + k * 0.7, e0[2] - k * 0.6]; }); } yield 1.0;
+    // III · los gorgojos
+    const g0 = env.grade.slice(), fog0 = env.fogC.slice(), ws = [];
+    yield* cut(() => { sp.dead = true; cine(g, [24, 5.2, 21.2], [24, 2.0, 30.4]); env.grade = [0.84, 0.88, 0.98]; env.fogC = [0.3, 0.42, 0.42]; env.vig = 0.95;
+      for (const k of [0, 1, 3, 5]) { const A = acs[k], wv = new Weevil({ x: A.x + (k % 2 ? 5 : -5), y: A.gy, z: 19 - k * 0.5 }, g, false); ws.push(g.spawn(new Actor({ w: wv, A, fn: (g2, a) => a.w.draw(g2), tick(g2, dt, a) { const w = a.w, tx = a.A.x + 0.2, tz = a.A.z - 1.25, dx = tx - w.x, dz = tz - w.z, d = Math.hypot(dx, dz); w.t = (w.t || 0) + dt; if (d > 0.12 && !a.there) { w.yaw = Math.atan2(dx, dz); w.x += dx / d * 2.6 * dt; w.z += dz / d * 2.6 * dt; w.walkT += dt * 10; w.y = g2.world.hAt(w.x, w.z); } else { a.there = true; w.yaw = Math.atan2(a.A.x - w.x, a.A.z - w.z); if (a.drill) w.walkT += dt * 22; } } }))); } });
+    g.audio.play(SONGS.tocon, 0.8); cap('Pero este año llegaron antes los *gorgojos*.');
+    g.run(side(cineTo(g, [24.8, 3.5, 24.2], [24, 2.0, 30.8], 9))); { let t = 0; while (t < 5 && !ws.every((a) => a.there)) { t += g.dt; yield; } } yield 0.5;
+    cap('Les hacen un agujerito, *redondo y fino*, y se las beben por dentro.');
+    for (const a of ws) { a.drill = true; const A = a.A; yield* tween(g, 0.75, (k, l) => { A.rz = Math.sin(l * 40) * 0.07; }); g.sfx('hollow'); A.tint = GREY; A.done = true; g.fx.burst('soft', A.x, A.gy + 0.5, A.z, 6, { speed: 1.4, up: 1, col: [0.7, 0.66, 0.6], size: 0.18, life: 0.5, grav: 0 }); a.drill = false; g.run(side(tween(g, 0.6, (k, l) => { A.rz = 1.38 * (1 - Math.pow(1 - l, 2)) * (A.x > 24 ? -1 : 1) + Math.sin(l * 9) * 0.1 * (1 - l); }))); yield 0.3; }
+    yield 1.6;
+    // IV · el cielo vacío
+    yield* cut(() => { for (const a of ws) a.dead = true; for (const A of acs) if (!A.dead) { A.wait = 0; A.done = true; A.y = A.gy; A.rx = 0; A.tint = GREY; A.rz = A.x > 24 ? -1.38 : 1.38; } cine(g, [24, 11.5, 23.6], [24, 2.0, 31.4]); jay = g.spawn(new Jay(-12, 17, 32.5)); jay.yaw = PI / 2; jay.shadowY = ground; });
+    cap('El arrendajo no entierra *sonajeros*. Este otoño no ha bajado.'); g.sfx('jay'); g.sfx('wind');
+    yield* tween(g, 4.4, (k, l) => { jay.x = lerp(-12, 62, l); g.cam.cine.e = [24, 11.5 - k * 2.5, 23.6 - k * 1.2]; }); jay.dead = true; yield 1.2;
+    // V · el Tocón
+    yield* cut(() => { leaves = false; g.loadZone('tocon', 'south'); delete f.v_tocon; p.hidden = true; ui.barsT = 1; ui.bars = 1; cine(g, [49, 5.4, 37], [43, 4.6, 21]); });
+    cap('En el *Tocón Hueco*, al norte, duerme la madre de todos ellos.'); g.sfx('roar');
+    yield* cineTo(g, [46.4, 4.3, 30], [43, 4.4, 21], 5.2); yield 0.6;
+    // VI · la última
+    yield* cut(() => { g.loadZone('claro', 'start'); p.hidden = false; p.place(24, 35, PI * 0.8, g); p.frozen = true; p.pose = 'lie'; ui.barsT = 1; ui.bars = 1; env.vig = 0.8;
+      for (const k of [0, 1, 3, 5, 6]) this.proAcs.push(acorn(k, { y: W().hAt(spots[k][0], spots[k][1]), tint: GREY, rz: spots[k][0] > 24 ? -1.38 : 1.38 })); cine(g, [24, 7.5, 26.5], [24, 1.9, 34.5]); });
+    g.audio.play(null, 0.8); cap('Sólo queda *una* bellota llena.');
+    yield* cineTo(g, [23.4, 4.6, 29.4], [24, 1.9, 35], 4.6); yield 1.0; ui.plate = null; yield 0.4;
+  }
   *intro(g) {
-    const p = g.player, ui = g.ui; g.loadZone('claro', 'start'); p.place(24, 35, PI * 0.8, g); p.frozen = true; p.pose = 'lie'; ui.hudT = 0; ui.black = 1; ui.barsT = 1; ui.bars = 1; g.audio.play(null);
-    cine(g, [24, 26, 30], [24, 30, 40]);
-    yield 0.6;
-    for (const t of ['Cada otoño, la Encina suelta sus bellotas.', 'Y cada otoño el arrendajo las entierra lejos, una a una.\nAsí es como camina un bosque.', 'Este otoño no ha venido.']) { ui.card = t; yield 3.4; ui.card = null; yield 0.9; }
+    const p = g.player, ui = g.ui, f = g.save.flags; g.loadZone('claro', 'start'); p.place(24, 35, PI * 0.8, g); p.frozen = true; p.pose = 'lie'; ui.hudT = 0; ui.black = 1; ui.barsT = 1; ui.bars = 1; g.audio.play(null); this.proAcs = []; p.hidden = true;
+    let skipped = !!window.__botSkip;
+    if (!skipped) {
+      ui.skipHint = 1; this.proOn = true; const it = this.prologue(g); let wait = 0;
+      for (;;) { if (g.input.hit('start')) { skipped = true; break; } if (wait > 0) { wait -= g.dt; yield; continue; } const r = it.next(); if (r.done) break; if (typeof r.value === 'number') wait = r.value; else yield; }
+      ui.skipHint = 0; this.proOn = false;
+    }
+    if (skipped) {
+      g.sfx('next'); ui.plate = null; g.r.env.vig = 0.5; { const b0 = ui.black; yield* tween(g, 0.35, (k) => { ui.black = lerp(b0, 1, k); }); }
+      g.loadZone('claro', 'start'); delete f.v_tocon; p.hidden = false; p.pose = null; p.frozen = true; p.place(24, 30.5, PI, g); g.cam.yaw = PI; g.cam.cine = null; g.cam.snap(p, g.world.def.cam); ui.barsT = 0;
+      g.audio.play(SONGS.claro); yield* tween(g, 0.8, (k) => { ui.black = 1 - k; });
+      ui.hudT = 1; p.frozen = false; f.intro = 1; ui.showZone(g.world.def.name); g.saveGame();
+      yield 1.2; ui.toast = { t: 0, w: 700, items: [['W A S D', 'Mover'], ['Espacio', 'Saltar'], ['K', 'Rodar'], ['Q E', 'Cámara']] }; return;
+    }
     g.audio.play(SONGS.claro);
-    yield* tween(g, 1.6, (k) => { ui.black = 1 - k; });
-    yield* cineTo(g, [22.5, 3.3, 30.4], [24, 1.9, 35], 5.2);
+
+    yield* cineTo(g, [22.5, 3.3, 30.4], [24, 1.9, 35], 2.4);
     yield 0.5; g.sfx('hollow');
     yield* tween(g, 0.5, (k, l) => { p.yaw = PI * 0.8 + Math.sin(l * 20) * 0.15 * (1 - l); });
     yield 0.4; p.pose = 'wake'; p.poseT = 0; g.sfx('hop');
     yield* tween(g, 0.9, (k) => { p.poseT = k; });
     p.pose = null; p.yaw = PI; g.sfx('land'); p.squash = 1;
-    yield 0.45; p.pose = 'surprise'; p.poseAt = g.time; yield 0.7; p.pose = null;
+    for (const a of this.proAcs) a.dead = true; g.r.env.vig = 0.5; yield 0.45; p.pose = 'surprise'; p.poseAt = g.time; yield 0.7; p.pose = null;
     // sale de entre las raíces a saltitos mientras la cámara lo rodea hasta quedarse a su espalda
     { const c = g.cam, zc = g.world.def.cam, z0 = p.z, z1 = 30.5, y0 = p.y, a0 = Math.atan2(c.cine.e[0] - p.x, c.cine.e[2] - p.z), r0 = Math.hypot(c.cine.e[0] - p.x, c.cine.e[2] - p.z), h0 = c.cine.e[1] - p.y, r1 = zc.dist * Math.cos(zc.pitch), h1 = 0.95 + zc.dist * Math.sin(zc.pitch); let hop = -1;
       yield* tween(g, 2.1, (k, l) => { const n = Math.floor(l * 4); if (n !== hop && n < 4) { hop = n; g.sfx('hop'); if (n) p.squash = 0.6; } p.z = lerp(z0, z1, l); p.y = g.world.hAt(p.x, p.z) + Math.abs(Math.sin(l * PI * 4)) * 0.42; const a = lerp(a0, 0, k), r = lerp(r0, r1, k), h = lerp(h0, h1, k); c.cine.e = [p.x + Math.sin(a) * r, p.y * 0 + y0 + h, p.z + Math.cos(a) * r]; c.cine.t = [p.x, y0 + lerp(0.6, 0.95, k), p.z]; });
@@ -128,7 +201,8 @@ export class Story {
       yield* L('Me llaman *Tío Ovillo*.| Yo enseñé a rodar a media Hondonada.', { shot: 'close', emote: 'laugh', react: 'nod' });
       yield* L('Mis sobrinos se han echado a perder.| Ruedan con los gorgojos, por las sobras.| Y a esos *no los corta ninguna hoja*.', { shot: 'npc', emote: 'sad', react: 'sad' });
       yield* L('Pero tú eres ~redonda~, y eso no se desperdicia.| Mira: te encoges, te sueltas… y que la cuesta haga el resto.', { shot: 'two', emote: 'curl', react: 'look' });
-      yield 0.4; yield* this.learn(g, 'ball', 'Rodar en bola', 'Mantén K y déjate caer cuesta abajo', [['K (mantener)', 'Rodar en bola']]);
+      yield 1.2; yield* this.learn(g, 'ball', 'Rodar en bola', 'Mantén K · quieta coges impulso', [['K (mantener)', 'Rodar en bola'], ['K quieta, luego dirección', 'Arrancada']]);
+      yield* L('Y si no hay cuesta, te la inventas.| Quieta, encogida, girando sobre ti misma… y cuando no puedas más, *sales disparada*.', { shot: 'two', emote: 'curl', react: 'surprise' });
       yield* L('Con carrerilla no hay *tronco podrido* que aguante.| Ni sobrino mío que no acabe ~panza arriba~.', { shot: 'close', emote: 'laugh', react: 'brave' });
       yield* L('Al fondo de la Hondonada la tierra guarda algo que llora ámbar.| Cuesta abajo y sin frenos, hija.', { shot: 'npc', emote: 'lean', react: 'nod' });
     } else if (!f.chest_hondonada_c) yield* L('El tronco del último repecho no se aparta solo.| *Carrerilla*, hija.| Carrerilla.', { shot: 'npc', emote: 'curl', react: 'nod' });

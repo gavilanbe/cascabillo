@@ -82,6 +82,7 @@ export class UI {
     this.zoneT += dt; this.heartShake = Math.max(0, this.heartShake - dt * 2.5); this.heartPulse = Math.max(0, this.heartPulse - dt * 2.5); this.dewPulse = Math.max(0, this.dewPulse - dt * 4);
     this.dewShown = this.dewShown < g.save.dew ? Math.min(g.save.dew, this.dewShown + Math.max(1, (g.save.dew - this.dewShown) * dt * 8)) : g.save.dew;
     this.cardA = damp(this.cardA, this.card ? 1 : 0, this.card ? 3 : 5, dt);
+    if (this.plate) { this.plateShown = this.plate; this.plate.t += dt; } this.plateA = damp(this.plateA || 0, this.plate ? 1 : 0, this.plate ? 6 : 9, dt);
     this.bossShow = damp(this.bossShow, this.boss && !this.boss.dead && this.boss.st !== 'sleep' ? 1 : 0, 4, dt);
     if (this.boss) { this.bossA = damp(this.bossA, clamp(this.boss.hp / this.boss.maxHp, 0, 1), 9, dt); this.bossLag = Math.max(this.bossA, this.bossLag - dt * 0.22); }
     this.dlgA = damp(this.dlgA, this.dialog ? 1 : 0, 16, dt);
@@ -278,6 +279,8 @@ export class UI {
     if (this.toast) { const a = smooth(0, 0.3, this.toast.t) * smooth(3.2, 2.7, this.toast.t); this.hints(this.toast.items, W / 2, H * 0.915, a, 20); }
     if (this.dlgA > 0.01 && (this.dialog || this.lastDlg)) this.drawDialog(g, this.dialog || this.lastDlg, this.dlgA);
     if (this.dialog) this.lastDlg = this.dialog;
+    if (this.plateA > 0.01 && this.plateShown) this.drawPlate(g, this.plateShown, this.plateA);
+    if (this.skipHint) this.fat('Intro · Saltar', W - 34 * s, H - 20 * s, 15, { align: 'right', a: 0.55, spacing: 1 });
     // tarjetas de texto
     if (this.cardA > 0.01 && this.cardText) {
       const lines = this.wrap(this.cardText, Math.min(W * 0.8, 900 * s), `500 ${Math.round(32 * s)}px ${TITLE_FONT}`);
@@ -334,6 +337,28 @@ export class UI {
       this.fat(ch, cx, cy + 1 * s, sel ? 23 : 21, { align: 'center', base: 'middle', a: sel ? 1 : 0.8 });
     });
     else if (d.done) this.acorn3(bx + bw - 44 * s, by + bh - 40 * s - Math.abs(Math.sin(T * 5)) * 6 * s, 20 * s, 40);
+  }
+  // Lámina del prólogo: tabla con papel, dos hojas a los lados, capitular y tinta que se va escribiendo.
+  drawPlate(g, P, a) {
+    const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time, fs = Math.round(29 * s), font = `500 ${fs}px ${TITLE_FONT}`, raw = P.text, plain = raw.replace(/\*/g, '');
+    const em = []; { let on = false; for (const ch of raw) { if (ch === '*') on = !on; else em.push(on); } }
+    const lines = this.wrap(plain, 650 * s, font), lh = 40 * s, pw = 790 * s, ph = lines.length * lh + 44 * s, cy = H * 0.85 - (lines.length - 1) * lh * 0.25 + (1 - a) * 170 * s;
+    this.group(W / 2, cy, (1 - a) * 0.06 + Math.sin(T * 0.8) * 0.004);
+    this.plank(W / 2, cy, pw, ph, 30, { tint: [0.82, 0.72, 0.6, 1] });
+    this.flat(W / 2, cy, pw - 22 * s, ph - 20 * s, 70, [0.26, 0.15, 0.07, 1]); this.flat(W / 2, cy, pw - 28 * s, ph - 26 * s, 72, [0.96, 0.9, 0.74, 1]); this.flat(W / 2, cy + ph / 2 - 19 * s, pw - 28 * s, 12 * s, 74, [0.89, 0.81, 0.62, 1]); this.flat(W / 2, cy - ph / 2 + 16 * s, pw - 28 * s, 6 * s, 74, [1, 0.96, 0.84, 1]);
+    for (const sd of [-1, 1]) this.blade3(W / 2 + sd * (pw / 2 + 6 * s), cy + 4 * s, 84 * s, sd * -1.32 + Math.sin(T * 1.3 + sd) * 0.05, 90, { lry: 0, d: 0.05 });
+    let n = Math.floor(P.t * 36), ptr = 0; c.save(); c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+    lines.forEach((ln, k) => {
+      c.font = font; const cap = k === 0, capF = `700 ${Math.round(fs * 1.9)}px ${TITLE_FONT}`; let lw = c.measureText(ln).width; if (cap) { c.font = capF; lw += c.measureText(ln[0]).width - 0; c.font = font; lw -= c.measureText(ln[0]).width; }
+      let x = W / 2 - lw / 2; const y = cy - (lines.length - 1) * lh / 2 + k * lh + fs * 0.34;
+      for (let i = 0; i < ln.length; i++) {
+        const ch = ln[i]; while (ptr < plain.length && plain[ptr] !== ch) ptr++; const e = em[ptr]; ptr++;
+        const big = cap && i === 0; c.font = big ? capF : e ? `italic 600 ${fs}px ${TITLE_FONT}` : font; const cw = c.measureText(ch).width, k2 = clamp(n - (ptr - 1) + 1, 0, 1);
+        if (k2 > 0) { c.globalAlpha = a * k2; if (big) { c.fillStyle = '#5a2c0a'; c.fillText(ch, x + 2 * s, y + 6 * s + 2 * s); c.fillStyle = '#c8741c'; c.fillText(ch, x, y + 6 * s); } else { c.fillStyle = e ? '#a23c14' : '#33200e'; c.fillText(ch, x, y); } }
+        x += cw + (big ? 3 * s : 0);
+      }
+    });
+    c.restore(); this.ungroup();
   }
   // ------------------------------------------------------------ la marca
   // Cada letra es una pieza: canto extruido, contorno, cara de oro en dos tonos y brillo.

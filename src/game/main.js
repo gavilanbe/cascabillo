@@ -237,6 +237,7 @@ export class Game {
     if (q.get('cam')) { const c = q.get('cam').split(',').map(Number); this.cam.cine = { e: c.slice(0, 3), t: c.slice(3, 6) }; this.ui.hudT = 0; this.ui.hud = 0; }
     if (!q.get('quiet')) this.audio.play(SONGS[this.world.def.song]);
     if (q.get('ending')) this.run(this.story.ending(this));
+    if (q.get('intro')) { f.intro = 0; this.run(this.story.intro(this)); }
   }
   // ------------------------------------------------------------ fotograma
   frame(now) {

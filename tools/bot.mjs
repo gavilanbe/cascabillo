@@ -54,7 +54,7 @@ log('— hondonada');
 await ev(() => { __g.fast = 1; });
 ok(await zone('hondonada', 'east'), 'entra en la Hondonada'); await shot('hondonada');
 await place(13, 17); await p.keyboard.down('KeyK'); await sleep(900); ok(await ev(() => __g.player.state !== 'ball'), 'sin aprender, no hay bola'); await p.keyboard.up('KeyK'); await sleep(300);
-await ev(() => { const g = __g, n = g.ents.find((q) => q.type === 'ovillo'); g.player.place(n.x, n.z + 1.6, Math.PI, g); g.cam.snap(g.player, g.world.def.cam); }); await sleep(300); ok(await ev(() => !!__g.near && __g.near.type === 'ovillo'), 'Tío Ovillo a mano'); await tap('action'); await sleep(2500); await shot('ovillo');
+await ev(() => { const g = __g, n = g.ents.find((q) => q.type === 'ovillo'); g.player.place(n.x, n.z + 1.6, Math.PI, g); g.cam.snap(g.player, g.world.def.cam); }); await sleep(300); await sleep(500); ok(await ev(() => !!__g.ui.dialog || !!__g.cam.cine), 'Tío Ovillo te llama al pasar'); await sleep(2500); await shot('ovillo');
 ok(await until(() => !__g.player.frozen && __g.save.flags.ball === 1, 40000, 'action'), 'aprende a rodar en bola'); await ev(() => { for (const e of __g.ents) if (e.enemy && e.flip === undefined) e.dead = true; __g.player.inv = 0; });
 await place(13, 17); await p.keyboard.down('KeyK'); await ev(() => { __g.input.kb.down = true; }); await sleep(2000); const bv = await ev(() => [__g.player.state, __g.player.ballV]); ok(bv[0] === 'ball' && bv[1] > 9, `rueda en bola cuesta abajo (${bv[1] && bv[1].toFixed(1)})`); await shot('ball');
 ok(await until(() => __g.save.flags.log_hondonada1 === 1, 6000), 'la bola rompe el tronco podrido'); await p.keyboard.up('KeyK'); await ev(() => { __g.input.kb.down = false; }); await sleep(400);
@@ -71,7 +71,7 @@ ok(await until(() => __g.save.flags.log_claro1 === 1, 8000), 'la bola rompe el t
 ok(await until(() => __g.world.def.id === 'helechal' && !__g.player.frozen && !__g.cam.cine, 20000), 'y pasa al Helechal'); await ev(() => { __g.input.kb.up = false; });
 log('— helechal'); await shot('helechal');
 await place(24, 30); await p.keyboard.down('Space'); await sleep(700); ok(await ev(() => __g.player.glide !== true), 'sin aprender, no planea'); await p.keyboard.up('Space'); await sleep(500);
-await ev(() => { const g = __g, n = g.ents.find((q) => q.type === 'vilano'); g.player.place(n.x, n.z + 1.5, Math.PI, g); g.cam.snap(g.player, g.world.def.cam); }); await sleep(300); ok(await ev(() => !!__g.near && __g.near.type === 'vilano'), 'Vilano a mano'); await tap('action'); await sleep(2500); await shot('vilano');
+await ev(() => { const g = __g, n = g.ents.find((q) => q.type === 'vilano'); g.player.place(n.x, n.z + 1.5, Math.PI, g); g.cam.snap(g.player, g.world.def.cam); }); await sleep(300); await sleep(500); ok(await ev(() => !!__g.ui.dialog || !!__g.cam.cine), 'Vilano te llama al pasar'); await sleep(2500); await shot('vilano');
 ok(await until(() => !__g.player.frozen && __g.save.flags.glide === 1, 40000, 'action'), 'aprende a planear');
 await place(24, 30); await p.keyboard.down('Space'); await sleep(330); await shot('jump'); const gl = await until(() => __g.player.glide === true, 1500); await p.keyboard.up('Space'); ok(gl, 'salta y planea con la hoja');
 await place(11, 47, 0); await sleep(200); await p.keyboard.down('Space'); ok(await until(() => __g.player.y > 8, 6000), 'el soplillo la sube'); await shot('updraft'); await ev(() => { __g.cam.yaw = 0; __g.input.kb.left = true; }); await sleep(1300); await p.keyboard.up('Space'); await ev(() => { __g.input.kb.left = false; }); await sleep(1200);

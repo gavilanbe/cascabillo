@@ -199,6 +199,7 @@ const toadSac = () => new MB().lathe(sph(0.3, 0.26, 5), 9, { color: (x, y, z, t,
 const toadPad = () => { const mb = new MB(); mb.lathe([[0.001, 0.0], [0.5, 0.03], [0.56, 0.0], [0.001, -0.03]], 9, { arc: TAU * 0.9, color: (x, y, z, t) => [0.26 + 0.2 * t, 0.56 + 0.16 * t, 0.2, 1] }); return mb.lathe(sph(0.09, 0.07, 3), 6, { cy: 0.07, color: flat([1, 0.8, 0.9, 1]) }); };
 export class Toad extends Npc {
   constructor(s, g) { super(s, g, 'toad'); this.r = 1.0; this.hy = 1.35; this.headF = 0.3; this.bl = 2; }
+  update(g, dt) { super.update(g, dt); hail(g, this, 'gust'); }
   draw(g) {
     const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT, br = Math.sin(T * 1.9);
     let sy = 1 + br * 0.025, lean = 0, hop = 0, sac = 0.25 + 0.2 * Math.max(0, br) + talk * (0.5 + 0.4 * Math.sin(T * 17)), lid = 0.08;
@@ -211,6 +212,7 @@ export class Toad extends Npc {
     for (const s of [-1, 1]) { g.r.draw(kit(g, 'toadEye', toadEye), m, M4.mul(M, M4.trs(s * 0.32, 0.98, 0.36, s * 0.3, -0.12, 0))); g.r.draw(kit(g, 'toadLid', toadLid), m, M4.mul(M, M4.trs(s * 0.32, 0.98, 0.36, s * 0.3, -1.5 + lid * 1.35, 0, 1, 1, 1))); }
     g.r.draw(kit(g, 'toadPad', toadPad), m, M4.mul(M, M4.trs(0.1, 0.98, -0.28, 0.4, -0.5, 0.1, 0.5)));
     g.shadow(this.x, this.z, 1.3);
+    if (!g.save.flags.gust && !this.talkT) teachMark(g, this, 'gust', 2.6);
   }
 }
 
@@ -337,30 +339,70 @@ export const ICONS = {
   pine: (g, m) => g.r.draw(kit(g, 'pine', pineMesh), g.mats.plain, M4.mul(m, M4.trs(0, 0, 0, g.time * 2, 0, 0.25, 1.3))),
 };
 
-// ---------------------------------------------------------------- Tío Ovillo: bicho bola viejo, de bigote blanco
-const ovBody = () => { const mb = new MB(); mb.add(new MB().lathe(sph(0.5, 0.42, 7), 12, { cy: 0.44, color: (x, y, z, t, a, nx, ny) => { const band = Math.floor((z + 0.5) * 6.999) % 2, s = 0.66 + 0.38 * ny + 0.08 * nx; return ny < -0.35 ? [0.82 * s + 0.2, 0.76 * s + 0.2, 0.7 * s + 0.2, 1] : band ? [0.74 * s, 0.7 * s, 0.92 * s, 1] : [0.56 * s, 0.52 * s, 0.76 * s, 1]; } }), M4.trs(0, 0, 0, 0, 0, 0, 1, 1, 1.32)); for (const s of [-1, 1]) for (const z of [-0.36, -0.08, 0.2]) mb.add(new MB().lathe(sph(0.06, 0.08, 3), 5, { color: flat([0.2, 0.17, 0.24, 1]) }), M4.trs(s * 0.34, 0.07, z)); return mb; };
-const ovFace = () => { const mb = new MB(), W = lit([1, 1, 0.98, 1], 0.2), K = flat([0.07, 0.05, 0.08, 1]); for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.1, 0.11, 4), 7, { color: W }), M4.trs(s * 0.17, 0.56, 0.56)); mb.add(new MB().lathe(sph(0.05, 0.06, 3), 6, { color: K }), M4.trs(s * 0.17, 0.55, 0.65)); mb.add(new MB().lathe(sph(0.13, 0.045, 3), 6, { color: W }), M4.trs(s * 0.18, 0.7, 0.57, 0, 0, s * -0.35)); tube(mb, [[s * 0.1, 0.8, 0.5], [s * 0.2, 1.02, 0.62], [s * 0.3, 1.08, 0.8]], 0.016, 4, { color: () => [0.26, 0.22, 0.32, 1] }); } return mb; };
-const ovTache = () => { const mb = new MB(), W = lit([1, 1, 0.98, 1], 0.25); for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.17, 0.07, 4), 6, { color: W }), M4.trs(s * 0.15, 0.36, 0.66, 0, 0, s * 0.45)); mb.add(new MB().lathe(sph(0.07, 0.06, 3), 5, { color: W }), M4.trs(s * 0.3, 0.27, 0.6)); } return mb; };
+// ---------------------------------------------------------------- quien tiene algo que enseñar, se nota
+// Lleva encima el emblema de lo que enseña, con su aviso, y la primera vez que pasas cerca te llama.
+function teachMark(g, n, kind, h) {
+  const T = g.time, y = n.y + h + Math.sin(T * 2.4) * 0.12, pop = 1 + Math.max(0, Math.sin(T * 2.4)) * 0.08;
+  g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(n.x, n.y + 0.07, n.z, T * 1.2, 0, 0, 1.7 + Math.sin(T * 3) * 0.12), { tint: [1, 0.86, 0.4, 0.55] });
+  ICONS[kind](g, M4.trs(n.x, y, n.z, 0, 0, 0, 1.05 * pop));
+  g.r.draw(kit(g, 'bang', bangMesh), g.mats.plain, M4.trs(n.x, y + 0.62, n.z, Math.atan2(g.cam.eye[0] - n.x, g.cam.eye[2] - n.z), 0, Math.sin(T * 5) * 0.12, 1.1 * pop));
+  if (Math.random() < (g.dt || 0) * 5) g.fx.add('spark', { x: n.x + (Math.random() - 0.5) * 0.8, y: y + (Math.random() - 0.5) * 0.6, z: n.z + (Math.random() - 0.5) * 0.8, vy: 0.6, size: 0.1 + Math.random() * 0.08, life: 0.7, r: 1, g: 0.86, b: 0.4, fadeIn: 0.2 });
+}
+const bangMesh = () => { const c = lit([1, 0.82, 0.25, 1], 0.3), k = flat([0.25, 0.13, 0.04, 1]), mb = new MB(); mb.add(new MB().lathe([[0.001, 0.14], [0.1, 0.16], [0.14, 0.5], [0.1, 0.58], [0.001, 0.6]], 6, { color: k }), M4.trs(0, -0.03, 0, 0, 0, 0, 1.25, 1.06, 1.25)); mb.add(new MB().lathe(sph(0.11, 0.11, 3), 6, { color: k })); mb.add(new MB().lathe([[0.001, 0.14], [0.1, 0.16], [0.14, 0.5], [0.1, 0.58], [0.001, 0.6]], 6, { color: c }), M4.trs(0, 0, 0.02)); mb.add(new MB().lathe(sph(0.08, 0.08, 3), 6, { color: c }), M4.trs(0, 0, 0.03)); return mb; };
+function hail(g, n, flag) {
+  const p = g.player; if (n.hailed || g.save.flags[flag] || window.__noHail) return;
+  if (!p.busy && p.onGround && !p.swim && p.state === 'idle' && !g.cam.cine && !g.ui.dialog && Math.hypot(p.x - n.x, p.z - n.z) < 5.2 && Math.abs(p.y - n.y) < 1.6) { n.hailed = true; g.sfx('shine'); g.story.talk(g, n); }
+}
+
+// ---------------------------------------------------------------- Tío Ovillo: cochinilla vieja, de boina y bigote
+const SLATE = [[0.44, 0.5, 0.62], [0.36, 0.41, 0.54]];
+const ovSeg = (k) => () => { const c = SLATE[k % 2]; return new MB().lathe([[0.001, -0.5], [0.3, -0.46], [0.47, -0.24], [0.52, 0], [0.5, 0.2], [0.4, 0.4], [0.22, 0.5], [0.001, 0.52]], 12, { color: (x, y, z, t, a, nx, ny) => { const s = 0.62 + 0.42 * ny + 0.1 * nx, rim = Math.abs(z) > 0.3 && ny > -0.2 ? 1.25 : 1; return y < -0.3 ? [0.85, 0.78, 0.7, 1] : [c[0] * s * rim, c[1] * s * rim, c[2] * s * rim, 1]; } }); };
+const ovHead = () => {
+  const mb = new MB().lathe(sph(0.34, 0.3, 6), 10, { color: (x, y, z, t, a, nx, ny) => { const s = 0.66 + 0.4 * ny; return [0.5 * s, 0.56 * s, 0.68 * s, 1]; } }), W = lit([1, 1, 0.98, 1], 0.2), K = flat([0.06, 0.05, 0.08, 1]);
+  for (const sd of [-1, 1]) {
+    mb.add(new MB().lathe(sph(0.115, 0.13, 4), 8, { color: W }), M4.trs(sd * 0.15, 0.04, 0.27)); mb.add(new MB().lathe(sph(0.06, 0.075, 3), 6, { color: K }), M4.trs(sd * 0.15, 0.03, 0.365)); mb.add(new MB().lathe(sph(0.022, 0.022, 3), 5, { color: flat([1, 1, 1, 1]) }), M4.trs(sd * 0.13, 0.07, 0.42));
+    mb.add(new MB().lathe(sph(0.14, 0.05, 3), 6, { color: W }), M4.trs(sd * 0.16, 0.2, 0.26, 0, 0, sd * -0.32));
+    tube(mb, [[sd * 0.1, 0.22, 0.12], [sd * 0.26, 0.5, 0.3], [sd * 0.4, 0.52, 0.52]], 0.018, 4, { color: () => [0.24, 0.27, 0.36, 1] }); mb.add(new MB().lathe(sph(0.035, 0.035, 3), 5, { color: flat([0.24, 0.27, 0.36, 1]) }), M4.trs(sd * 0.4, 0.52, 0.52));
+    mb.add(new MB().lathe(sph(0.045, 0.03, 3), 5, { color: flat([0.95, 0.6, 0.55, 1]) }), M4.trs(sd * 0.27, -0.07, 0.24));
+  }
+  // la boina, ladeada, con su rabito
+  mb.add(new MB().lathe([[0.001, 0], [0.3, 0.0], [0.38, 0.05], [0.34, 0.12], [0.16, 0.17], [0.001, 0.18]], 10, { color: (x, y, z, t, a, nx, ny) => { const s = 0.6 + 0.5 * ny; return [0.16 * s + 0.03, 0.1 * s + 0.02, 0.12 * s + 0.03, 1]; } }), M4.trs(0.03, 0.24, -0.02, 0, -0.16, 0.2));
+  mb.add(new MB().lathe([[0.001, 0], [0.02, 0], [0.02, 0.07], [0.001, 0.07]], 5, { color: flat([0.12, 0.07, 0.09, 1]) }), M4.trs(0, 0.42, -0.02));
+  return mb;
+};
+const ovTache = () => { const mb = new MB(), W = lit([1, 1, 0.98, 1], 0.25); for (const sd of [-1, 1]) { mb.add(new MB().lathe(sph(0.2, 0.075, 4), 7, { color: W }), M4.trs(sd * 0.17, -0.14, 0.3, 0, 0, sd * 0.42)); mb.add(new MB().lathe(sph(0.08, 0.07, 3), 5, { color: W }), M4.trs(sd * 0.35, -0.24, 0.24)); } return mb; };
+const ovLegs = () => { const mb = new MB(); for (const sd of [-1, 1]) for (let k = 0; k < 6; k++) tube(mb, [[sd * 0.26, 0.2, -0.52 + k * 0.2], [sd * 0.44, 0.12, -0.52 + k * 0.2], [sd * 0.48, 0, -0.5 + k * 0.2]], 0.028, 4, { color: () => [0.2, 0.2, 0.28, 1] }); return mb; };
 export class Ovillo extends Npc {
-  constructor(s, g) { super(s, g, 'ovillo'); this.r = 0.95; this.hy = 1.2; this.headF = 0.5; }
+  constructor(s, g) { super(s, g, 'ovillo'); this.r = 1.05; this.hy = 1.5; this.headF = 0.5; }
+  update(g, dt) { super.update(g, dt); hail(g, this, 'ball'); }
   draw(g) {
-    const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT; let hop = 0, lean = 0, roll = 0, sy = 1 + Math.sin(T * 1.6) * 0.02;
-    if (e === 'curl') { const k = clamp(et / 1.5, 0, 1); roll = smooth(0, 1, k) * TAU * 3; hop = Math.sin(k * PI) * 0.45; } else if (e === 'hop') hop = Math.abs(Math.sin(et * 8)) * 0.25 * Math.exp(-et * 1.5); else if (e === 'lean') lean = 0.16 * smooth(0, 0.4, et); else if (e === 'sad') { lean = 0.14; sy -= 0.05; } else if (e === 'laugh') sy += Math.sin(et * 22) * 0.05 * Math.exp(-et * 0.8);
-    const M = M4.mul(M4.trs(this.x, this.y + hop + (roll ? 0.5 : 0), this.z, this.yaw, lean + roll, 0, 1.15, 1.15 * sy, 1.15), M4.trs(0, roll ? -0.44 : 0, 0));
-    g.r.draw(kit(g, 'ovBody', ovBody), m, M); g.r.draw(kit(g, 'ovFace', ovFace), m, M); g.r.draw(kit(g, 'ovTache', ovTache), m, M4.mul(M, M4.trs(0, talk * Math.abs(Math.sin(T * 15)) * -0.05, 0)));
-    g.shadow(this.x, this.z, 1.3);
+    const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT; let hop = 0, lean = 0, curl = 0, spin = 0, sy = 1 + Math.sin(T * 1.6) * 0.02, nod = Math.sin(T * 1.3) * 0.04 + talk * Math.sin(T * 13) * 0.05;
+    if (e === 'curl') { const k = clamp(et / 2.0, 0, 1); curl = smooth(0, 0.18, k) * (1 - smooth(0.82, 1, k)); spin = smooth(0.12, 0.9, k) * TAU * 4; hop = Math.sin(clamp((k - 0.12) / 0.76, 0, 1) * PI) * 0.35 * curl; }
+    else if (e === 'hop') hop = Math.abs(Math.sin(et * 8)) * 0.3 * Math.exp(-et * 1.5); else if (e === 'lean') lean = 0.14 * smooth(0, 0.4, et); else if (e === 'sad') { lean = 0.12; nod -= 0.25 * smooth(0, 0.4, et); } else if (e === 'laugh') { sy += Math.sin(et * 22) * 0.05 * Math.exp(-et * 0.8); nod += Math.sin(et * 22) * 0.12 * Math.exp(-et * 0.8); }
+    const S = 1.3, R = 0.46 * S, base = M4.trs(this.x, this.y + hop, this.z, this.yaw, 0, 0, S, S * sy, S);
+    // siete placas: tendido forman un lomo; al encogerse se cierran en rueda
+    const M = M4.mul(base, M4.trs(0, 0.5 + curl * 0.06, 0, 0, lean + spin, 0));
+    for (let k = 0; k < 7; k++) {
+      const u = (k - 3) / 3, flatZ = u * 0.6, a = u * PI * 0.86, cz = Math.sin(a) * 0.3, cy = Math.cos(a) * 0.3 - 0.02, sz = lerp(1 - Math.abs(u) * 0.34, 1, curl);
+      g.r.draw(kit(g, 'ovSeg' + (k % 2), ovSeg(k)), m, M4.mul(M, M4.trs(0, lerp(0.02, cy, curl), lerp(flatZ, cz, curl), 0, a * curl, 0, sz, sz * lerp(1 - Math.abs(u) * 0.2, 0.62, curl), lerp(0.34, 0.5, curl))));
+    }
+    if (curl < 0.6) { const k = 1 - curl / 0.6, Hm = M4.mul(M, M4.trs(0, 0.36, 0.78, 0, nod - 0.05, 0, k, k, k)); g.r.draw(kit(g, 'ovHead', ovHead), m, Hm); g.r.draw(kit(g, 'ovTache', ovTache), m, M4.mul(Hm, M4.trs(0, talk * Math.abs(Math.sin(T * 15)) * -0.045, 0))); g.r.draw(kit(g, 'ovLegs', ovLegs), m, M4.mul(M, M4.trs(0, -0.5 + 0.0, 0, 0, 0, 0, 1, k, 1))); }
+    g.shadow(this.x, this.z, 1.5);
+    if (!g.save.flags.ball && !this.talkT) teachMark(g, this, 'ball', 2.5);
   }
 }
 // ---------------------------------------------------------------- Vilano: semilla de diente de león que no acaba de irse
 const vilSeed = () => { const mb = new MB().lathe(sph(0.15, 0.25, 6), 8, { color: lit([0.62, 0.42, 0.24, 1], 0.4) }), W = flat([1, 1, 1, 1]), K = flat([0.08, 0.05, 0.04, 1]); for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.05, 0.065, 3), 6, { color: W }), M4.trs(s * 0.065, 0.06, 0.125)); mb.add(new MB().lathe(sph(0.026, 0.036, 3), 5, { color: K }), M4.trs(s * 0.065, 0.055, 0.165)); mb.add(new MB().lathe(sph(0.03, 0.02, 3), 5, { color: flat([0.95, 0.55, 0.45, 1]) }), M4.trs(s * 0.11, -0.03, 0.1)); } tube(mb, [[0, 0.22, 0], [0.02, 0.6, 0], [0, 0.95, 0]], 0.014, 4, { color: () => [0.86, 0.9, 0.7, 1] }); return mb; };
 export class Vilano extends Npc {
   constructor(s, g) { super(s, g, 'vilano'); this.r = 0.8; this.hy = 2.1; this.headF = 0; this.spin = 0; }
+  update(g, dt) { super.update(g, dt); hail(g, this, 'glide'); }
   draw(g) {
     const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT; let up = 1.15 + Math.sin(T * 1.4) * 0.16, sp = 0.5, tilt = Math.sin(T * 0.9) * 0.12;
     if (e === 'twirl') { const k = Math.sin(clamp(et / 1.4, 0, 1) * PI); up += k * 0.8; sp = 0.5 + k * 9; } else if (e === 'rise') up += 0.35 * smooth(0, 0.5, et); else if (e === 'sad') { up -= 0.3 * smooth(0, 0.5, et); tilt += 0.2; } else if (e === 'lean') tilt = 0.25;
     this.spin += (g.dt || 0) * sp; const M = M4.trs(this.x + Math.sin(T * 0.7) * 0.1, this.y + up, this.z, this.yaw, tilt, Math.sin(T * 1.1) * 0.08, 1.2);
     g.r.draw(kit(g, 'vilSeed', vilSeed), m, M); g.r.draw(kit(g, 'vilCrown', crownMesh), m, M4.mul(M, M4.trs(0, 0.95, 0, this.spin, 0, 0)));
     g.shadow(this.x, this.z, 0.6);
+    if (!g.save.flags.glide && !this.talkT) teachMark(g, this, 'glide', 3.9);
   }
 }
 // ---------------------------------------------------------------- Doña Brillos: la urraca que colecciona lo que brilla
@@ -381,5 +423,6 @@ export class Urraca extends Npc {
     const M = M4.trs(this.x, this.y + 0.2 + hop, this.z, this.yaw, lean, 0, 1.5);
     g.r.draw(kit(g, 'urBody', urBody), m, M); g.r.draw(kit(g, 'urHead', urHead), m, M4.mul(M, M4.trs(0, 0.97, 0.12, 0, nod - lean * 0.4, tilt)));
     g.shadow(this.x, this.z, 1.4);
+    if (!g.save.flags.metUrraca && !this.talkT) teachMark(g, this, 'pine', 2.9);
   }
 }
