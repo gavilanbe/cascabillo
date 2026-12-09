@@ -3,6 +3,7 @@ import { clamp, lerp, smooth, damp, M4 } from '../engine/math.js';
 import { MB } from '../engine/mesh.js';
 import { material } from '../engine/gl.js';
 import { tube } from './models.js';
+import { pineKit, keyKit } from './things.js';
 
 const UI_FONT = '"Avenir Next", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 const TITLE_FONT = '"Cochin", "Baskerville", "Palatino", Georgia, serif';
@@ -300,6 +301,7 @@ export class UI {
     this.group(cx, -off, Math.sin(T * 1.3) * 0.014 + this.dewPulse * 0.08 * Math.sin(T * 22));
     for (const rx of [-pw / 2 + 16 * s, pw / 2 - 16 * s]) this.put(this.kit(`rope${Math.round(py)}`, () => boardMB(5 * s, py + 12 * s, 4 * s, 1.5 * s, 1, 30 * s).build(g.r)), g.mats.twig, cx + rx, py / 2 - off, 0);
     this.plank(cx, py + ph / 2 - off, pw, ph, 6); this.drop3(cx - pw / 2 + 25 * s, py + ph / 2 - off, 11 * s * (1 + this.dewPulse * 0.3), 'dew', 1, 30);
+    if (this.g.save.flags.tkey) this.put(keyKit(this.g), this.g.mats.plain, cx, py + ph + 34 * s - off, 30, { sc: 44 * s, lry: T * 1.6 });
     this.fat(num, cx + pw / 2 - 17 * s, py + ph / 2 + 1 * s - off, 27, { align: 'right', base: 'middle' });
     this.ungroup();
     // lo que lleva: hoja y sámara sobre rodajas de tronco
@@ -364,6 +366,7 @@ export class UI {
     this.sapTwig(lx + 12 * s, by + 86 * s, sv.maxHp / 2, sv.hp, T, { r: 15, z: Z + 30 });
     let y = by + 212 * s; this.drop3(lx + 14 * s, y, 16 * s, 'dew', 1, Z + 50); this.fat(String(sv.dew), lx + 42 * s, y + 3 * s, 30, { base: 'middle' });
     if (f.husks) { this.acorn3(lx + 172 * s, y, 30 * s, Z + 50, true); this.fat(`${f.husks}/12`, lx + 198 * s, y + 3 * s, 30, { base: 'middle' }); }
+    if (f.pines) { this.put(pineKit(this.g), this.g.mats.plain, lx + 176 * s, y - 58 * s, Z + 50, { sc: 30 * s / 0.42, lry: this.g.time * 1.5, rz: 0.25 }); this.fat(`${f.pines}/20`, lx + 198 * s, y - 55 * s, 30, { base: 'middle' }); }
     y = by + 316 * s; const R = 46 * s;
     this.slice(lx + R, y, R, Z + 26, f.leaf ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.leaf) { this.blade3(lx + R, y, R * 1.55, -0.6, Z + 70); ink('La Marcescente', lx + R, y + R + 24 * s, 18, { it: true }); }
     this.slice(lx + R * 3 + 44 * s, y, R, Z + 26, f.samara ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.samara) { this.samara3(lx + R * 3 + 44 * s, y, R * 1.1, Z + 70); ink('Sámara', lx + R * 3 + 44 * s, y + R + 24 * s, 18, { it: true }); }
@@ -378,7 +381,7 @@ export class UI {
     for (const id in Zs) { const x = nx(id), yy = ny(id), on = seen(id); c.beginPath(); c.arc(x, yy, (id === cur ? 10 : 8) * s, 0, 7); c.fillStyle = on ? '#b0481a' : '#e8d7a8'; c.fill(); c.lineWidth = 2.4 * s; c.strokeStyle = on ? OUT : 'rgba(90,56,20,0.6)'; c.stroke(); if (amb[id] && f[amb[id]]) { c.beginPath(); c.arc(x + 12 * s, yy - 10 * s, 5 * s, 0, 7); c.fillStyle = '#ffb52e'; c.fill(); c.lineWidth = 1.6 * s; c.strokeStyle = OUT; c.stroke(); } ink(on ? Zs[id][0] : '?', x, yy + 23 * s, 15, { w: id === cur ? 700 : 500, a: on ? 1 : 0.5 }); if (id === cur) this.acorn3(x, yy - 30 * s - Math.abs(Math.sin(T * 3.2)) * 6 * s, 22 * s, Z + 60); }
     if (f.sealHint || f.ambers) ink(`Ámbar ${f.ambers || 0}/3`, x0 + mw + 30 * s, by + 46 * s, 16, { align: 'right', w: 700 });
     // y las teclas, en fichas
-    const rows = [['W A S D', 'Mover'], ['J', 'Hoja', 'leaf'], ['L', 'Sombrero'], ['I', 'Sámara', 'samara'], ['K', 'Rodar · Hablar'], ['Espacio', 'Saltar · Planear'], ['Mayús', 'Fijar'], ['Q E', 'Cámara']].filter((q) => !q[2] || f[q[2]]), half = Math.ceil(rows.length / 2);
+    const rows = [['W A S D', 'Mover'], ['J', 'Hoja', 'leaf'], ['L', 'Sombrero'], ['I', 'Sámara', 'samara'], ['K', f.ball ? 'Rodar · Bola' : 'Rodar · Hablar'], ['J (mantener)', 'Vendaval', 'gust'], ['Espacio', f.glide ? 'Saltar · Planear' : 'Saltar'], ['Mayús', 'Fijar'], ['Q E', 'Cámara']].filter((q) => !q[2] || f[q[2]]), half = Math.ceil(rows.length / 2);
     this.zk = Z + 30; rows.forEach((q, k) => { const col = k < half ? 0 : 1, x = x0 - 26 * s + col * 222 * s, yy = by + 236 * s + (k - col * half) * 46 * s, kh = 29 * s, kw = Math.round(this.keyW(q[0], kh)); this.key(q[0], x + 88 * s - kw, yy, kh); ink(q[1], x + 100 * s, yy + 1 * s, 19, { align: 'left', font: UI_FONT, w: 600 }); });
     this.zk = null; this.hints([['Intro', 'Seguir'], ['M', 'Sonido']], W / 2, by + bh + 2 * s, 1, 19, Z + 50);
     this.ungroup();

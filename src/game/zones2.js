@@ -2,11 +2,12 @@
 // y la Madriguera (piñas, campanillas, llave de agua y el Gran Bicho Bola).
 // Los mapas se dibujan con rectángulos en vez de teclearlos fila a fila.
 import { props } from './models.js';
-import { PushBlock, Plate, Spinner, Chime, RotLog, Updraft, Valve, Toad } from './things.js';
+import { PushBlock, Plate, Spinner, Chime, RotLog, Updraft, Valve, Toad, Web, Pine, Lock, Bellows, Ovillo, Vilano, Urraca } from './things.js';
 import { Pillbug, Spider, Wasp } from './enemies.js';
+import { Chest } from './entities.js';
 
 const PI = Math.PI;
-function grid(W, H) {
+export function grid(W, H) {
   const h = Array.from({ length: H }, () => Array(W).fill('#')), f = Array.from({ length: H }, () => Array(W).fill('.'));
   let seed = W * 131 + H * 17; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   const m = {
@@ -28,7 +29,8 @@ function grid(W, H) {
 // ------------------------------------------------------------ La Hondonada: cuatro terrazas y tres cuestas largas
 const hon = grid(40, 58);
 hon.rect(4, 3, 35, 9, 'c').rect(36, 5, 39, 6, 'c')
-  .rect(4, 18, 35, 24, '8').rect(4, 33, 35, 39, '4').rect(4, 48, 35, 54, '2')
+  .rect(4, 18, 35, 24, '8').rect(4, 33, 35, 39, '4').rect(4, 50, 35, 54, '2').rect(6, 48, 7, 49, '2')
+  .rect(36, 20, 39, 21, '8').put('y', 36, 20).put('n', 38, 20).rect(22, 36, 23, 37, '9').put('u', 20, 36).put('n', 22, 36).put('n', 4, 4).put('n', 30, 53).put('l', 6, 49).put('O', 30, 7)
   .ramp(5, 10, 8, 17, '^', '8').ramp(31, 25, 34, 32, '^', '4').ramp(5, 40, 8, 47, '^', '2')
   .rect(6, 25, 7, 28, '8').rect(32, 40, 33, 43, '4').rect(19, 55, 20, 56, '2').rect(36, 50, 39, 51, '2')
   .row('p', 7, 39, 5).row('p', 7, 39, 6).row('p', 7, 33, 21).row('p', 7, 33, 36).row('p', 7, 39, 50).row('p', 7, 39, 51)
@@ -38,10 +40,10 @@ hon.rect(4, 3, 35, 9, 'c').rect(36, 5, 39, 6, 'c')
   .put('x', 20, 4).put('x', 14, 8).put('h', 34, 3)
   .put('i', 22, 20).put('x', 28, 23).put('o', 12, 19)
   .put('i', 14, 35).put('i', 24, 38).put('w', 19, 34)
-  .put('i', 14, 50).put('i', 22, 53).put('i', 28, 49)
+  .put('i', 14, 51).put('i', 22, 53).put('i', 28, 51)
   .scatter('T', 5, 10, 3, 34, 4, 'c').scatter('T', 4, 12, 18, 30, 19, '8').scatter('T', 4, 6, 38, 28, 39, '4').scatter('R', 3, 10, 48, 34, 54, '2')
   .scatter('g', 16, 4, 3, 35, 9).scatter('g', 16, 10, 18, 35, 24).scatter('g', 14, 4, 33, 28, 39).scatter('g', 12, 9, 48, 35, 54)
-  .scatter('f', 8, 4, 3, 35, 9).scatter('f', 8, 10, 18, 35, 24).scatter('f', 8, 4, 33, 28, 39).scatter('r', 5, 10, 18, 35, 39).scatter('m', 6, 4, 3, 35, 54).scatter('d', 5, 9, 3, 35, 54);
+  .scatter('f', 8, 4, 3, 35, 9).scatter('f', 8, 10, 18, 35, 24).scatter('f', 8, 4, 33, 28, 39).scatter('r', 5, 10, 18, 35, 39).scatter('m', 6, 4, 3, 35, 54).scatter('d', 5, 9, 3, 35, 54).clear(28, 5, 32, 9).clear(18, 34, 24, 39);
 
 // ------------------------------------------------------------ El Helechal: mesas entre helechos, se cruza planeando
 const hel = grid(44, 44);
@@ -55,13 +57,13 @@ hel.rect(3, 3, 40, 40, '2').rect(0, 20, 2, 21, '2')
   .put('s', 15, 10).put('s', 24, 27).put('s', 9, 32).put('x', 14, 24).put('x', 25, 10).put('x', 33, 30).put('i', 30, 33)
   .put('d', 20, 15).put('d', 29, 19).put('d', 38, 12)
   .scatter('T', 9, 3, 3, 40, 40, '2').scatter('f', 70, 3, 3, 40, 40, '2').scatter('g', 30, 3, 3, 40, 40, '2').scatter('m', 10, 3, 3, 40, 40, '2').scatter('r', 5, 3, 3, 40, 40, '2')
-  .clear(33, 3, 36, 6).clear(0, 19, 6, 24).scatter('f', 5, 8, 16, 12, 24, '9').scatter('f', 4, 18, 14, 22, 20, '7').scatter('g', 5, 30, 5, 39, 13, 'a').scatter('f', 4, 14, 30, 19, 35, '7');
+  .clear(33, 3, 36, 6).clear(0, 17, 10, 24).put('E', 7, 19).put('n', 11, 22).put('n', 21, 19).put('n', 15, 34).put('n', 8, 38).scatter('f', 5, 8, 16, 12, 24, '9').scatter('f', 4, 18, 14, 22, 20, '7').scatter('g', 5, 30, 5, 39, 13, 'a').scatter('f', 4, 14, 30, 19, 35, '7');
 
 // ------------------------------------------------------------ La Charca: el agua sube con la llave y deja llegar a las orillas altas
 const cha = grid(44, 40);
 cha.rect(2, 2, 41, 37, '4').rect(5, 5, 38, 34, '1').rect(0, 19, 4, 20, '1').rect(21, 0, 22, 1, '4')
   .blob(12, 22, 2.2, 2.2, '2').blob(32, 25, 2.4, 2, '2').blob(21, 30, 2, 1.6, '2').blob(31, 10, 2, 1.8, '2').blob(11, 10, 1.8, 1.8, '2')
-  .rect(20, 15, 24, 19, '4').ramp(22, 20, 23, 22, '^', '1')
+  .rect(20, 15, 24, 19, '6').ramp(25, 17, 26, 18, '<', '4').rect(27, 17, 28, 18, '4').blob(21.5, 23, 1.7, 1.5, '2').put('u', 21, 23).put('n', 12, 10).put('n', 3, 3).put('n', 20, 18)
   .put('D', 21, 16).put('V', 23, 18)
   .put('a', 12, 22).put('a', 32, 25).put('w', 16, 14).put('w', 28, 18).put('w', 24, 27).put('w', 34, 14)
   .put('c', 40, 10).put('h', 3, 30).put('k', 30, 36).put('i', 10, 3).put('i', 36, 36).put('o', 19, 3)
@@ -69,7 +71,7 @@ cha.rect(2, 2, 41, 37, '4').rect(5, 5, 38, 34, '1').rect(0, 19, 4, 20, '1').rect
   .row('p', 21, 22, 0).row('p', 21, 22, 1).row('p', 21, 22, 2).row('p', 21, 22, 3)
   .scatter('T', 12, 2, 2, 41, 4, '4').scatter('T', 8, 2, 35, 41, 37, '4').scatter('T', 5, 39, 5, 41, 34, '4').scatter('T', 5, 2, 5, 4, 34, '4')
   .scatter('f', 24, 2, 2, 41, 37, '4').scatter('g', 26, 2, 2, 41, 37, '4').scatter('m', 8, 2, 2, 41, 37, '4').scatter('r', 5, 2, 2, 41, 37, '4')
-  .clear(20, 15, 24, 19).clear(20, 0, 23, 4).put('g', 20, 19).put('g', 24, 15);
+  .clear(20, 15, 24, 19).clear(19, 0, 26, 5).clear(2, 2, 4, 4).put('g', 24, 15).put('1', 21, 1).put('W', 24, 3);
 
 // ------------------------------------------------------------ La Madriguera
 const mad = grid(30, 66);
@@ -82,7 +84,7 @@ mad.rect(12, 60, 17, 64, '5').rect(14, 65, 15, 65, '5').rect(14, 56, 15, 59, '5'
   .put('P', 18, 53).put('_', 11, 50).put('1', 14, 47).put('c', 2, 51).put('o', 9, 55)
   .put('q', 12, 38).put('q', 14, 40).put('2', 14, 35).put('x', 19, 37).put('x', 9, 42).put('h', 20, 43)
   .put('V', 8, 29).put('W', 20, 20).put('3', 14, 17).put('w', 12, 25).put('w', 18, 24).put('i', 10, 20).put('i', 17, 19).put('o', 21, 30)
-  .put('I', 14, 5).put('d', 8, 3).put('d', 21, 12)
+  .put('I', 14, 5).put('d', 8, 3).put('d', 21, 12).put('n', 2, 53).put('n', 8, 12)
   .scatter('m', 16, 1, 2, 23, 64).scatter('r', 6, 7, 2, 22, 13);
 
 // ------------------------------------------------------------ cosas que salen del mapa
@@ -91,10 +93,12 @@ export function spawnExtra(g, s, id, cnt, def) {
   if (c === 'P') return new PushBlock(s, g); if (c === '_') return new Plate(s, g, n('pl')); if (c === 'W') return new Spinner(s, g, n('sp')); if (c === 'q') return new Chime(s, g, n('q'));
   if (c === 'l') return new RotLog(s, g, n('lg'), false); if (c === 'j') return new RotLog(s, g, n('lg'), true); if (c === 'u') return new Updraft(s, g, def.updraft || 9); if (c === 'V') return new Valve(s, g);
   if (c === 'i') return new Pillbug(s, g); if (c === 'I') return g.save.flags.bigDead ? null : new Pillbug(s, g, true); if (c === 's') return new Spider(s); if (c === 'w') return new Wasp(s); if (c === 'D') return new Toad(s, g);
+  if (c === 'Y') return new Web(s, g, n('wb'), false); if (c === 'y') return new Web(s, g, n('wb'), true); if (c === 'n') return new Pine(s, g, n('pn')); if (c === 'H') return new Lock(s, g, 4); if (c === 'F') return new Bellows(s, g, def.updraft || 9);
+  if (c === 'O') return new Ovillo(s, g); if (c === 'E') return new Vilano(s, g); if (c === 'U') return new Urraca(s, g); if (c === 'K') return new Chest(s, g, id + '_K', 'key');
   return null;
 }
 const inBox = (e, b) => e.home && e.home.x > b[0] && e.home.x < b[2] && e.home.z > b[1] && e.home.z < b[3];
-const cleared = (g, box) => !g.ents.some((e) => e.enemy && !e.dead && inBox(e, box));
+export const cleared = (g, box) => !g.ents.some((e) => e.enemy && !e.dead && inBox(e, box));
 const forestEnv = (fogC, o = {}) => Object.assign({ fogC, fogP: [16, 90, 0.9], grade: [1.02, 1.0, 0.95], tint: [1, 1, 1, 1], amb: [0.8, 0.83, 0.76], lcol: [0.5, 0.47, 0.35] }, o);
 
 export const ZONES2 = {
@@ -116,7 +120,8 @@ export const ZONES2 = {
     tick(g, st) { if (!g.save.flags.helechal_g1 && cleared(g, this.arena) && !g.player.busy) st.openGate(g, 1); },
   }),
   charca: Object.assign(cha.out(), {
-    id: 'charca', name: 'La Charca', theme: 'forest', sky: 'sky', song: 'charca', chest: 'heart', waterHi: 1.55, critters: { frog: 12, butterfly: 8, bug: 4 },
+    id: 'charca', name: 'La Charca', theme: 'forest', sky: 'sky', song: 'charca', chest: 'heart', waterHi: 1.55, updraft: 5,
+    tick(g, st) { if (!g.save.flags.charca_g1 && g.save.flags.spin_charca1 && !g.player.busy) st.openGate(g, 1); }, critters: { frog: 12, butterfly: 8, bug: 4 },
     env: forestEnv([0.52, 0.74, 0.72], { fogP: [18, 96, 0.9], grade: [0.98, 1.02, 1.02], amb: [0.8, 0.86, 0.84] }), cam: { dist: 7.6, pitch: 0.48 },
     spawns: { west: [4, 40, PI / 2], north: [44, 6, 0] },
     exits: [{ x0: -2, x1: 1.2, z0: 37, z1: 43, to: 'arroyo', spawn: 'east' }, { x0: 41, x1: 47, z0: -2, z1: 1.3, to: 'madriguera', spawn: 'south' }],

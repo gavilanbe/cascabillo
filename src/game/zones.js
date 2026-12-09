@@ -3,6 +3,7 @@
 import { props } from './models.js';
 import { MB, shade } from '../engine/mesh.js';
 import { ZONES2 } from './zones2.js';
+import { ZONES3 } from './zones3.js';
 
 const blank = (w, n) => Array.from({ length: n }, () => '.'.repeat(w));
 const wallRows = (w, n) => Array.from({ length: n }, () => '#'.repeat(w));
@@ -49,12 +50,12 @@ export const ZONES = {
       '...v......pSp...........',
       '...v.....pp.Np....r.....',
       '..f.d....pp.......g.....',
-      '..g.......pp......gg....',
+      '..g.......pp......gg.j..',
       '....L......p........f...',
       '..m.g......pp..d........',
-      '.....f...h.pp.h..g......',
+      '.....f...h.pp.h..g.U....',
       '......g....pp....f......',
-      '...........pp...........',
+      '........n..pp...........',
       ...blank(24, 5),
     ],
     spawns: { start: [24, 30.5, Math.PI], north: [24, 4.5, 0], west: [3.6, 28, Math.PI / 2], east: [44.4, 28, -Math.PI / 2] },
@@ -107,7 +108,7 @@ export const ZONES = {
       ...blank(26, 3),
       '....f................f....',
       '.....T..............T.....',
-      '......f...........f.......',
+      '....n.f...........f.......',
       '......g..a...h..a..g......',
       '.....T......pp.......T....',
       '.......v....pp....v.......',
@@ -116,7 +117,7 @@ export const ZONES = {
       '............^^............',
       '....f.......pp.....T......',
       '...g...x....pp...g....c...',
-      '...gg.......pp...h....d...',
+      '...gg.......pp...h....dn..',
       '..........................',
       '......R..........R........',
       '............R.............',
@@ -228,4 +229,4 @@ export const ZONES = {
     },
   },
 };
-Object.assign(ZONES, ZONES2);
+Object.assign(ZONES, ZONES2, ZONES3);

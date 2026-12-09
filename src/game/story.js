@@ -4,6 +4,7 @@ import { Weevil } from './enemies.js';
 import { Pickup, HeartContainer, Jay, Sprout, Lore, Chest, Gate } from './entities.js';
 import { JINGLES, SONGS } from './music.js';
 import { ZONES } from './zones.js';
+import { ICONS, PINES } from './things.js';
 
 const PI = Math.PI;
 // Las hermanas: cada cáscara hueca tuvo nombre y un plan.
@@ -70,6 +71,7 @@ function* convEnd(g) {
 function* fade(g, to, dur, col = [0, 0, 0]) { const from = g.r.fade; g.r.fadeC = col; yield* tween(g, dur, (k) => { g.r.fade = lerp(from, to, k); }); }
 const oback = (t) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
 const ITEM = {
+  ball: (gg, m) => ICONS.ball(gg, m), gust: (gg, m) => ICONS.gust(gg, m), glide: (gg, m) => ICONS.glide(gg, m), key: (gg, m) => ICONS.key(gg, m),
   amber: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m, { tint: [1.5, 0.95, 0.35, 1] }),
   heart: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m),
   samara: (gg, m) => { gg.r.draw(gg.G.samara.seed, gg.mats.twig, m); gg.r.draw(gg.G.samara.wing, gg.mats.plain, m); },
@@ -115,7 +117,81 @@ export class Story {
     yield 1.2; ui.toast = { t: 0, w: 700, items: [['W A S D', 'Mover'], ['Espacio', 'Saltar'], ['K', 'Rodar'], ['Q E', 'Cámara']] };
   }
   // ------------------------------------------------------------ vecinos
-  talk(g, npc) { g.run(npc.type === 'snail' ? this.snail(g, npc) : npc.type === 'toad' ? this.toad(g, npc) : this.shroom(g, npc)); }
+  talk(g, npc) { const t = npc.type; g.run(t === 'snail' ? this.snail(g, npc) : t === 'toad' ? this.toad(g, npc) : (t === 'ovillo' || t === 'vilano' || t === 'urraca') ? this[t](g, npc) : this.shroom(g, npc)); }
+  // Aprender algo: la misma fanfarria que un objeto, con su emblema, y el aviso de teclas.
+  *learn(g, kind, title, sub, keys) { yield* this.give(g, kind, title, sub); g.ui.toast = { t: 0, items: keys }; g.saveGame(); }
+  *ovillo(g, n) {
+    const f = g.save.flags, N = 'Tío Ovillo', o = { voice: 'talkLow', cps: 34, accent: '#6a5a9a' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
+    yield* convStart(g, n);
+    if (!f.ball) {
+      yield* L('^¡Alto ahí, gorgojo!^| …Ah.| Una bellota.| Perdona, hija: ya no me fío ni de mi sombra.', { shot: 'two', emote: 'hop', react: 'surprise' });
+      yield* L('Me llaman *Tío Ovillo*.| Yo enseñé a rodar a media Hondonada.', { shot: 'close', emote: 'laugh', react: 'nod' });
+      yield* L('Mis sobrinos se han echado a perder.| Ruedan con los gorgojos, por las sobras.| Y a esos *no los corta ninguna hoja*.', { shot: 'npc', emote: 'sad', react: 'sad' });
+      yield* L('Pero tú eres ~redonda~, y eso no se desperdicia.| Mira: te encoges, te sueltas… y que la cuesta haga el resto.', { shot: 'two', emote: 'curl', react: 'look' });
+      yield 0.4; yield* this.learn(g, 'ball', 'Rodar en bola', 'Mantén K y déjate caer cuesta abajo', [['K (mantener)', 'Rodar en bola']]);
+      yield* L('Con carrerilla no hay *tronco podrido* que aguante.| Ni sobrino mío que no acabe ~panza arriba~.', { shot: 'close', emote: 'laugh', react: 'brave' });
+      yield* L('Al fondo de la Hondonada la tierra guarda algo que llora ámbar.| Cuesta abajo y sin frenos, hija.', { shot: 'npc', emote: 'lean', react: 'nod' });
+    } else if (!f.chest_hondonada_c) yield* L('El tronco del último repecho no se aparta solo.| *Carrerilla*, hija.| Carrerilla.', { shot: 'npc', emote: 'curl', react: 'nod' });
+    else if (!f.glide) yield* L('En el Claro, hacia el *este*, hay un tronco que lleva podrido desde antes que yo.| Ya sabes qué hacer con los troncos.', { shot: 'two', emote: 'lean', react: 'think' });
+    else yield* L('Ruedas mejor que yo a tu edad.| Y eso que yo a tu edad ya era ~viejo~.', { shot: 'close', emote: 'laugh', react: 'brave' });
+    yield* convEnd(g); g.saveGame();
+  }
+  *vilano(g, n) {
+    const f = g.save.flags, N = 'Vilano', o = { voice: 'talkHigh', cps: 26, accent: '#7a8a5a' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
+    yield* convStart(g, n);
+    if (!f.glide) {
+      yield* L('…¿Me ves?| Casi nadie me ve.| Soy *Vilano*.| Estoy ~de paso~.', { shot: 'two', emote: 'rise', react: 'surprise' });
+      yield* L('Llevo tres otoños de paso.| El viento me iba a llevar lejos y luego… se le olvidó.', { shot: 'close', emote: 'sad', react: 'sad' });
+      yield* L('Tú llevas una hoja.| Las hojas saben *caer despacio*.| Es lo único que saben, pero lo saben muy bien.', { shot: 'npc', emote: 'lean', react: 'look' });
+      yield* L('Salta.| Y en lo alto no la sueltes: ~ábrela~.| El aire hace el resto.| Siempre lo hace.', { shot: 'two', emote: 'twirl', react: 'look' });
+      yield 0.4; yield* this.learn(g, 'glide', 'Planear', 'Mantén Espacio en el aire', [['Espacio (mantener)', 'Planear']]);
+      yield* L('Donde veas el aire subir en espiral hay un ~soplillo~.| Planea encima y te lleva arriba.', { shot: 'close', emote: 'rise', react: 'nod' });
+      yield* L('En la mesa más alta del Helechal hay algo que llora ámbar.| Yo nunca llego.| Siempre me quedo a media altura.', { shot: 'npc', emote: 'sad', react: 'brave' });
+    } else if (!f.chest_helechal_c) yield* L('De mesa en mesa, y en cada soplillo, *arriba*.| Si llegas, mira lejos por mí.', { shot: 'npc', emote: 'twirl', react: 'nod' });
+    else if (!f.gust) yield* L('En la Charca hay una isla que el agua no alcanza.| Una hoja abierta y un soplillo, sí.', { shot: 'two', emote: 'lean', react: 'think' });
+    else yield* L('Hoy sopla del sur.| A lo mejor es hoy.| …No.| Mañana.', { shot: 'close', emote: 'rise', react: 'nod' });
+    yield* convEnd(g); g.saveGame();
+  }
+  *urraca(g, n) {
+    const f = g.save.flags, N = 'Doña Brillos', o = { voice: 'talkHigh', cps: 48, accent: '#2a4a8a' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x)), have = f.pines || 0;
+    yield* convStart(g, n);
+    if (!f.metUrraca) {
+      f.metUrraca = 1; yield* L('^¡Quieta!^| …No.| No brillas.| Lástima.', { shot: 'two', emote: 'tilt', react: 'surprise' });
+      yield* L('Soy *Doña Brillos*.| Colecciono cosas que brillan.| Es una afición, no un ~problema~.', { shot: 'close', emote: 'flap', react: 'nod' });
+      yield* L('Mi primo el azul entierra bellotas y luego no se acuerda.| Yo no entierro nada: yo *ordeno*.', { shot: 'npc', emote: 'peck', react: 'think' });
+      yield* L(`Hay *piñones dorados* caídos por todo el bosque.| ${PINES}, los tengo contados.| Tráemelos y te doy cosas que tengo repetidas.`, { shot: 'two', emote: 'lean', react: 'brave' });
+    }
+    const R = [[4, 'scarf1'], [8, 'heart1'], [12, 'scarf2'], [16, 'heart2'], [PINES, 'cap']]; let got = false;
+    for (const [need, k] of R) {
+      if (have < need || f['br_' + k]) continue; f['br_' + k] = 1; got = true;
+      if (k === 'scarf1') { yield* L('*Cuatro.*| Brillan como deben.| Toma: es de amapola y la tenía repetida.', { shot: 'close', emote: 'peck', react: 'surprise' }); f.scarf = 1; yield* this.give(g, 'scarf', 'Bufanda de amapola', 'Roja como el verano'); }
+      else if (k === 'scarf2') { yield* L('*Doce.*| Empiezas a caerme bien, y eso no me pasa.| Ésta es de escarcha.', { shot: 'close', emote: 'flap', react: 'surprise' }); f.scarf = 2; yield* this.give(g, 'scarf', 'Bufanda de escarcha', 'Blanca como la primera helada'); }
+      else if (k === 'cap') { yield* L(`^¡Los ${PINES}!^| No me lo creo.| Sí me lo creo: los he contado dos veces.`, { shot: 'two', emote: 'flap', react: 'brave' }); yield* L('Esto no lo tenía repetido.| Era de mi abuela.| Póntelo y no lo pierdas.', { shot: 'close', emote: 'lean', react: 'surprise' }); f.goldCap = 1; yield* this.give(g, 'cap', 'Sombrero de oro viejo', 'El bosque entero sabe que los encontraste todos'); }
+      else { yield* L(`*${need}.*| Savia de la buena.| No brilla, así que no la quiero.`, { shot: 'close', emote: 'peck', react: 'surprise' }); yield* this.give(g, 'heart', 'Gota de Savia', null); }
+    }
+    if (!got) {
+      const nx = R.find(([need, k]) => !f['br_' + k]);
+      if (nx) yield* L(have ? `Llevas *${have}*.| Con ${nx[0]} hablamos.` : 'Dorados.| Con forma de piñón.| No tiene pérdida.', { shot: 'npc', emote: 'tilt', react: 'nod' });
+      else yield* L('Ya no me queda nada repetido.| Sólo cariño, y de eso doy poco.', { shot: 'close', emote: 'tilt', react: 'nod' });
+      if (f.br_scarf1) { const n2 = f.br_scarf2 ? 3 : 2; f.scarf = ((f.scarf | 0) + 1) % n2; yield* L(['La azul de siempre.| Clásica.', 'La de amapola.| Atrevida.', 'La de escarcha.| ~Elegante~.'][f.scarf], { shot: 'two', emote: 'peck', react: 'look' }); }
+    }
+    yield* convEnd(g); g.saveGame();
+  }
+  // Lo que cierra el paso y aún no sabe abrir: la hoja opina.
+  hint(g, kind) {
+    const f = g.save.flags, T = kind === 'log' ? (f.ball ? [['Ya sabes rodar.| Carrerilla… y ~a por él~.', 'brave']] : [['Podrido, pero pesa.| A tajos no acabamos hoy.', 'think'], ['Haría falta algo *redondo* y con carrerilla.', 'look']])
+      : (f.gust ? [['Hincha el pecho.| Aguántame atrás… y *suelta*.', 'brave']] : [['Seda vieja.| Corto un hilo y quedan cien.', 'think'], ['Esto se quita *de un soplo*.| Uno gordo.', 'look']]);
+    if (f.leaf) g.run(this.leafSays(g, T)); else g.run((function* () { const p = g.player; p.frozen = true; yield* say(g, null, '', kind === 'log' ? 'Un tronco podrido cierra el paso.' : 'Una telaraña espesa cierra el paso.'); p.frozen = false; })());
+  }
+  *trapScene(g) { const p = g.player; p.frozen = true; g.ui.barsT = 1; cine(g, [p.x + 3, p.y + 2.4, p.z - 5], [p.x, p.y + 0.6, p.z + 4]); p.yaw = 0; p.pose = 'surprise'; p.poseAt = g.time; yield 1.1; p.yaw = PI; p.pose = 'brave'; p.poseAt = g.time; g.ui.banner = { title: 'El Nido', sub: 'No sale nadie', t: 0, d: 2.2 }; yield 0.9; p.pose = null; g.cam.cine = null; g.ui.barsT = 0; p.frozen = false; }
+  trap(g) { g.run(this.trapScene(g)); }
+  lock(g, e) {
+    g.run((function* (st) {
+      const p = g.player, f = g.save.flags; p.frozen = true;
+      if (f.tkey) { f.tkey = 0; e.dead = true; g.sfx('click'); g.sfx('open'); g.fx.burst('spark', e.x, e.y + 1.5, e.z - 0.7, 16, { speed: 3.5, up: 3, col: [[1, 0.8, 0.3], [1, 1, 0.85]], size: 0.2, life: 0.6, grav: 5 }); yield 0.3; p.frozen = false; st.openGate(g, e.n); }
+      else { yield* say(g, null, '', 'Un candado de resina, duro como el invierno.| Hace falta *una llave*.'); p.frozen = false; }
+    })(this));
+  }
   *snail(g, n) {
     const f = g.save.flags, N = 'Doña Calma', o = { voice: 'talkLow', cps: 30, accent: '#4c7a12' }, L = (text, x) => say(g, n, N, text, Object.assign({}, o, x));
     yield* convStart(g, n);
@@ -132,6 +208,8 @@ export class Story {
     } else if (!f.leaf) yield* L('La raíz alta, al *oeste*.| Hay una rampa. Yo tardaría una semana; tú, un momento.', { shot: 'npc', emote: 'point', react: 'nod' });
     else if (!f.snailLeaf) { f.snailLeaf = 1; yield* L('*La Marcescente.*| Así llaman a la hoja que se seca y no se suelta.', { shot: 'close', emote: 'lean', react: 'brave' }); yield* L('Las zarzas del norte ya no deberían darte guerra.| Y si un gorgojo embiste, métete *bajo el sombrero*.', { shot: 'two', emote: 'nod', react: 'nod' }); }
     else if (f.samara && !f.snailJay) { f.snailJay = 1; yield* L('El arrendajo no es malo.| Es *olvidadizo*.', { shot: 'close', emote: 'up', react: 'look' }); yield* L('Entierra mil bellotas y se acuerda de cien.| De las que olvida sale el bosque.', { shot: 'two', emote: 'nod', react: 'think' }); yield* L('Así que ya sabes.| Que te entierre, y que ~se le olvide~.', { shot: 'close', emote: 'laugh', react: 'brave' }); }
+    else if (!f.ball) yield* L('Antes que al norte, ve al *oeste*.| En la Hondonada vive el Tío Ovillo.| Dile que vas de mi parte; tardará en acordarse.', { shot: 'npc', emote: 'point', react: 'nod' });
+    else if (!f.sealOpen) yield* L('Tierra, aire y oscuro.| Tres lágrimas.| Si te pierdes, pregúntale a la *Encina*: ella no se mueve, pero se entera de todo.', { shot: 'two', emote: 'nod', react: 'think' });
     else if (!f.bossDead) yield* L('Norte.| Arroyo.| Tocón.| No tiene pérdida, y eso que yo me pierdo ~despacio~.', { shot: 'npc', emote: 'laugh', react: 'nod' });
     yield* convEnd(g);
   }
@@ -165,6 +243,12 @@ export class Story {
       f.metToad = 1; yield* L('~Croa~.| Una bellota que nada.| Lo he visto *todo*.', { shot: 'two', emote: 'puff', react: 'surprise' });
       yield* L('Esta charca tiene una llave.| La gira quien quiere *subir*.', { shot: 'close', emote: 'lean', react: 'think', look: [47, 4, 37] });
       yield* L('Arriba, al norte, hay una madriguera.| Yo no entro.| Hay algo ahí dentro que ~rueda~.', { shot: 'npc', emote: 'no', react: 'sad' });
+    }
+    if (!f.gust) {
+      yield* L('¿Has visto cómo se hincha uno?| Todo el aire dentro… y *fuera* de golpe.', { shot: 'two', emote: 'puff', react: 'look' });
+      yield* L('Tú no tienes papada.| Tienes hoja.| Agárrala, aguanta… y ~suelta~.', { shot: 'close', emote: 'lean', react: 'think' });
+      yield 0.4; yield* this.learn(g, 'gust', 'Vendaval', 'Mantén J y suelta', [['J (mantener)', 'Vendaval']]);
+      yield* L('Eso arranca telarañas y hace girar molinillos.| Como el que cierra la madriguera del norte, mira tú qué casualidad.', { shot: 'npc', emote: 'laugh', react: 'brave' });
     } else if (f.bigDead && !f.toadThanks) { f.toadThanks = 1; yield* L('Ya no se oye rodar ahí arriba.| ^¡Croa!^| Invita la casa… es broma.', { shot: 'two', emote: 'laugh', react: 'brave' }); }
     yield* this.shop(g, L, [
       { k: 'feather', name: 'Pluma de arrendajo', price: 40, sub: 'Planeas más lejos', after: 'Se le cayó al azul ese.| Átatela a la hoja y verás.' },
@@ -244,7 +328,10 @@ export class Story {
         g.ui.barsT = 0.55; p.yaw = 0; p.pose = 'look'; yield* cineTo(g, [p.x + 4.2, p.y + 2.2, p.z - 7.5], [24, 8.5, 44], 0.9);
         if (!f.leaf) { yield* E('Hija.| Qué bien que ~ruedes~.'); yield* E('Yo no puedo ir contigo.| Los árboles sólo sabemos *esperar*.', 'sad'); yield* E('Pero tengo una hoja que tampoco quiso irse.| Al oeste, en la raíz alta.| Pídesela.', 'nod'); }
         else if (!f.encina2) { f.encina2 = 1; yield* E('La llevas.| Bien.| Es terca, pero ~corta~.', 'brave'); yield* E('Si ves cáscaras por el camino, *cuéntalas*.| Tenían nombre.| Yo me los sé todos.', 'sad'); }
-        else { yield* E('El tocón del norte fue mi madre.| No le tengas miedo a lo que quede de ella.'); if (!f.sealOpen) yield* E('Lloró ámbar tres veces antes de callarse.| Sus raíces sólo se abren a *sus lágrimas*.', 'think'); if (f.husks) yield* E(f.husks >= SISTERS ? 'Las doce.| Ya puedo dejar de repetirlas por las noches.' : `Llevas contadas *${f.husks}*.| Gracias.`, 'nod'); }
+        else {
+          if (!f.encina3) { f.encina3 = 1; yield* E('El tocón del norte fue mi madre.| No le tengas miedo a lo que quede de ella.'); yield* E('Lloró ámbar tres veces antes de callarse.| Una se la quedó *la tierra*, otra *el aire* y otra *lo oscuro*.| Sus raíces sólo se abren a sus lágrimas.', 'think'); }
+          const next = !f.ball ? 'Empieza por la tierra.| Al *oeste*, en la Hondonada, vive quien enseña a rodar.' : !f.chest_hondonada_c ? 'La lágrima de la tierra está al fondo de la Hondonada.| Cuesta abajo.' : !f.glide ? 'Al *este* hay un tronco podrido que ya no aguanta una bola.| Detrás está el Helechal, y alguien que sabe caer despacio.' : !f.chest_helechal_c ? 'La lágrima del aire está en la mesa más alta del Helechal.' : !f.gust ? 'En la *Charca*, pasado el arroyo, hay una isla que el agua no alcanza.| Con la hoja abierta y un soplillo se llega.' : (f.ambers || 0) < 3 ? 'Lo oscuro es la Madriguera, al norte de la Charca.| Un molinillo le guarda la puerta.| Ya sabes soplar.' : !f.sealOpen ? 'Llevas las tres.| Las raíces del Tocón te esperan, al fondo del arroyo.' : !f.bossDead ? 'Dentro del Tocón, la savia de mi madre aún sube y baja.| Úsala.' : null;
+          if (next) yield* E(next, 'nod'); if (f.husks) yield* E(f.husks >= SISTERS ? 'Las doce.| Ya puedo dejar de repetirlas por las noches.' : `Llevas contadas *${f.husks}*.| Gracias.`, 'nod'); }
         p.pose = null; yield* cineTo(g, back.e, back.t, 0.5); cam.cine = null; g.ui.barsT = 0;
       } else for (const t of RINGS[e.lid] || RINGS2[e.lid] || []) yield* say(g, null, '', t);
       p.frozen = false; g.saveGame();
@@ -271,7 +358,7 @@ export class Story {
     { const T0 = [p.x, p.y + 0.95, p.z]; let by = yaw, bk = -1; for (const d of [0, 0.5, -0.5, 1, -1, 1.57, -1.57, 2.36, -2.36, PI]) { const a = yaw + d, k = clearK(g, T0, [p.x + Math.sin(a) * 3.6, p.y + 1.05, p.z + Math.cos(a) * 3.6]); if (k > bk + 0.001) { bk = k; by = a; } if (k >= 1) break; } yaw = by; fx = Math.sin(yaw); fz = Math.cos(yaw); }
     p.yaw = yaw; ui.barsT = 1; p.pose = 'prep'; g.sfx('windup');
     yield* cineTo(g, [p.x + fx * 3.5, p.y + 1.05, p.z + fz * 3.5], [p.x, p.y + 0.95, p.z], 0.4);
-    if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; ui.heartPulse = 1; } else if (kind === 'samara') s.flags.samara = 1; else if (kind === 'amber') s.flags.ambers = (s.flags.ambers || 0) + 1;
+    if (kind === 'heart') { s.maxHp += 2; s.hp = s.maxHp; ui.heartPulse = 1; } else if (kind === 'samara') s.flags.samara = 1; else if (kind === 'amber') s.flags.ambers = (s.flags.ambers || 0) + 1; else if (kind === 'ball' || kind === 'gust' || kind === 'glide') s.flags[kind] = 1; else if (kind === 'key') s.flags.tkey = 1;
     p.holdItem = ITEM[kind] || null; p.holdK = 0; p.pose = 'get'; p.rig.sq.v += 6; g.sfx('shine'); g.r.fadeC = [1, 0.97, 0.85]; g.r.fade = 0.55;
     const gy = p.y + (kind === 'leaf' ? 1.78 : 1.85), ox = kind === 'leaf' ? 0.44 : 0; g.itemGlow = { x: p.x + ox * Math.cos(yaw) - fx * 0.25, y: gy, z: p.z - ox * Math.sin(yaw) - fz * 0.25, k: 0 };
     g.fx.burst('spark', p.x, gy, p.z, 24, { speed: 4.5, up: 1.5, col: [[1, 0.9, 0.5], [1, 1, 0.85]], size: 0.3, life: 0.6, grav: 1.5, drag: 3 }); g.ring(p.x, p.y + 0.06, p.z, 5, [1, 0.85, 0.4]);
@@ -324,6 +411,7 @@ export class Story {
         ch.item = ITEM[ch.content]; yield* tween(g, 0.75, (k) => { ch.itemY = lerp(0.5, 2.0, k); ch.itemS = lerp(0.2, 1, k); }); yield 0.2; ch.item = null;
         if (ch.content === 'samara') { yield* st.give(g, 'samara', 'Sámara', 'Vuela y vuelve'); yield* say(g, null, '', 'La semilla con ala del arce.| Fija lo que quieras alcanzar y lánzala: *gira, golpea y regresa*.'); g.ui.toast = { t: 0, items: [['Mayús', 'Fijar'], ['I', 'Lanzar']] }; }
         else if (ch.content === 'amber') { yield* st.give(g, 'amber', 'Lágrima de Ámbar', `${(g.save.flags.ambers || 0) + 1} de 3`); yield* say(g, null, '', g.save.flags.ambers >= 3 ? 'Las tres.| Pesan poco, para lo que costó llorarlas.| *Las raíces del Tocón esperan.*' : 'Resina vieja, tibia todavía.| Dentro hay una burbuja de aire de otro otoño.'); }
+        else if (ch.content === 'key') { yield* st.give(g, 'key', 'Llave de resina', 'Abre un candado'); }
         else yield* st.give(g, 'heart', 'Gota de Savia', null);
       } else { g.audio.jingle(JINGLES.small); for (let k = 0; k < 4; k++) { g.spawn(new Pickup(ch.x, ch.y + 0.8, ch.z, 'dew5')); g.sfx('dew'); yield 0.1; } p.pose = null; yield 0.6; }
       ch.glowT = 0.2; p.pose = null; yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; ui.barsT = 0;
@@ -348,9 +436,7 @@ export class Story {
     }
     if (id === 'madriguera') { this.big = g.ents.find((e) => e.big); this.bigIntro = false; if (f.bigDead) g.spawn(new Chest({ x: 30, y: w.hAt(30, 8), z: 8 }, g, 'madriguera_a', 'amber')); }
     if (id === 'tocon') {
-      this.gate1 = g.ents.find((e) => e.id === 1 && e.set); this.gate2 = g.ents.find((e) => e.id === 2 && e.set); this.boss = g.ents.find((e) => e.boss);
-      if (f.gate1) this.gate1.set(g, true, true); if (f.bell_1) this.gate2.set(g, true, true);
-      if (f.gate1) for (const e of g.ents) if (e.room1) e.dead = true;
+      this.gate2 = g.ents.find((e) => e.id === 6 && e.set); this.boss = g.ents.find((e) => e.boss); g.world.def.shut = false;
     }
   }
   update(g, dt) {
@@ -368,15 +454,18 @@ export class Story {
       f.jayShadow = 1; const j = new Jay(70, 30, p.z - 2); j.yaw = -PI / 2; j.sc = 3.4; g.spawn(j); g.sfx('jay'); g.sfx('wind');
       g.run((function* (st) { yield* tween(g, 3.4, (k, l) => { j.x = lerp(70, -20, l); j.y = 30 + Math.sin(l * PI) * -6; }); j.dead = true; yield* st.leafSays(g, [['¿Lo has visto?| Sigue viniendo.| Mira, escucha… y se va.', 'look'], ['No entierra lo que suena a hueco.| Tú *no suenas*.| Todavía.', 'think']]); })(this));
     }
-    if (id === 'tocon' && this.boss && !this.boss.dead && this.boss.st === 'sleep' && !this.bossIntro && p.z < 14.6) { this.bossIntro = true; g.run(this.bossStart(g)); }
+    if (id === 'tocon' && f.leaf && !p.frozen && !g.cam.cine && !p.busy) {
+      if (!f.lfHub && f.tocon_g1 && p.z < 163 && p.z > 150) { f.lfHub = 1; g.run(this.leafSays(g, [['Savia.| Baja y espesa.| Se entra y se sale por donde hay rampa, y por ningún sitio más.', 'think'], ['Si ~subiera~…', 'look']])); }
+      else if (!f.lfSavia && f.valve_tocon && g.world.waterOff > 1.4) { f.lfSavia = 1; g.run(this.leafSays(g, [['Sube.| Este tocón está muerto, pero *todavía bombea*.', 'look'], ['Lo que era foso ahora es camino.| Mira las orillas que antes no alcanzabas.', 'brave']])); }
+      else if (!f.lfFoso && f.tocon_g4 && !f.fan_tocon && p.z < 114 && p.z > 106) { f.lfFoso = 1; g.run(this.leafSays(g, [['Demasiado ancho hasta para mí.', 'think'], ['Ahí abajo hay un fuelle dormido.| Y aquí, una losa que espera *peso*.', 'look']])); }
+    }
+    if (id === 'tocon' && this.boss && !this.boss.dead && this.boss.st === 'sleep' && !this.bossIntro && p.z < 38.2) { this.bossIntro = true; g.run(this.bossStart(g)); }
   }
   event(g, name, ent) {
     const f = g.save.flags, id = g.world.def.id;
     if (name === 'bigDead') g.run(this.bigEnd(g, ent));
     if (id === 'tocon') {
-      if (name === 'kill' && !f.gate1 && !g.ents.some((e) => e.room1 && !e.dead && e !== ent)) { f.gate1 = 1; g.run(this.revealGate(g, this.gate1, 0.9)); }
-      if (name === 'bell') g.run(this.revealGate(g, this.gate2, 0.5));
-      if (name === 'bossSpawn') for (const s of [-1, 1]) { const x = ent.x + s * 5, z = ent.z + 3, y = g.world.hAt(x, z); if (y < 3) { g.spawn(new Weevil({ x, z, y }, g, true)); g.fx.burst('soft', x, y + 0.3, z, 8, { speed: 2, up: 2, col: [0.6, 0.5, 0.35], size: 0.3, life: 0.5, grav: 2 }); } }
+      if (name === 'bossSpawn') for (const s of [-1, 1]) { const x = ent.x + s * 5, z = ent.z + 3, y = g.world.hAt(x, z); if (y < 4) { g.spawn(new Weevil({ x, z, y }, g, true)); g.fx.burst('soft', x, y + 0.3, z, 8, { speed: 2, up: 2, col: [0.6, 0.5, 0.35], size: 0.3, life: 0.5, grav: 2 }); } }
       if (name === 'bossDying') g.run(this.bossEnd(g, ent));
     }
   }

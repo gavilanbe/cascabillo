@@ -18,7 +18,7 @@ import { spawnExtra } from './zones2.js';
 import { populate } from './things.js';
 
 const PI = Math.PI, SAVE_KEY = 'cascabillo.save.v1';
-const newSave = () => ({ hp: 6, maxHp: 6, dew: 0, flags: {}, zone: 'claro', spawn: 'start' });
+const newSave = () => ({ hp: 6, maxHp: 6, dew: 0, flags: { prog2: 1 }, zone: 'claro', spawn: 'start' });
 
 class Cam {
   constructor() { this.yaw = PI; this.pitch = 0.42; this.dist = 6.4; this.d = 6.4; this.eye = [0, 5, 0]; this.target = [0, 0, 0]; this.shake = 0; this.cine = null; this.manual = 0; this.rec = null; this.fov = 0.9; this.ty = 0; this.kx = 0; this.kz = 0; this.fovK = 0; this.lx = 0; this.lz = 0; }
@@ -174,10 +174,10 @@ export class Game {
       else if (c === 'N') e = new Npc(s, this, 'snail'); else if (c === 'M') e = new Npc(s, this, 'shroom'); else if (c === 'h') { e = new Husk(s, this); e.hid = id + (cnt.h = (cnt.h || 0) + 1); } else if (c === 'o') e = new Lore(s, this, id + (cnt.o = (cnt.o || 0) + 1));
       else if (c === 'L') { if (!f.leaf) e = new LeafPickup(s, this); }
       else if (c === 'c') e = new Chest(s, this, id + '_c', def.chest || 'heart'); else if (c === 'k') e = new Chest(s, this, id + '_k', 'dew20');
-      else if (c === 'B') { e = new Bell(s, this, 1); e.lockable = true; } else if (c === '1' || c === '2' || c === '3') { e = new Gate(s, this, +c, false); if (f[id + '_g' + c]) e.set(this, true, true), e.open = 1; }
+      else if (c === 'B') { e = new Bell(s, this, 1); e.lockable = true; } else if (c >= '1' && c <= '7') { e = new Gate(s, this, +c, false); if (f[id + '_g' + c]) e.set(this, true, true), e.open = 1; }
       else if (c === 'Z') { if (!f.bossDead) e = new Boss(s); }
       else e = spawnExtra(this, s, id, cnt, def);
-      if (e) { if (id === 'tocon' && e.enemy && s.j >= 22) e.room1 = true; this.spawn(e); }
+      if (e) this.spawn(e);
     }
     const sp = def.spawns[spawn] || Object.values(def.spawns)[0];
     this.player.place(sp[0], sp[1], sp[2], this); this.cam.yaw = sp[2]; this.cam.cine = null; this.cam.snap(this.player, def.cam);
@@ -220,7 +220,7 @@ export class Game {
     this.run((function* (g) {
       yield* tween(g, 0.7, (k) => { g.ui.titleA = 1 - k; g.r.fadeC = [0, 0, 0]; g.r.fade = k; });
       if (cont && g.stored) {
-        g.save = JSON.parse(JSON.stringify(g.stored)); if (g.save.flags.done && g.save.zone === 'cima') g.save.zone = 'claro';
+        g.save = JSON.parse(JSON.stringify(g.stored)); { const o = g.save.flags; if (!o.prog2) { o.prog2 = 1; if (o.leaf) o.ball = o.gust = o.glide = 1; if (o.v_helechal) o.log_claro1 = 1; } } if (g.save.flags.done && g.save.zone === 'cima') g.save.zone = 'claro';
         g.loadZone(g.save.zone, g.save.spawn); g.ui.hudT = 1; g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name);
         yield* tween(g, 0.6, (k) => { g.r.fade = 1 - k; }); p.frozen = false;
       } else { g.save = newSave(); g.r.fade = 0; yield* g.story.intro(g); }
@@ -228,7 +228,7 @@ export class Game {
   }
   debugStart() {
     const q = this.q; this.state = 'play'; this.save = newSave(); const f = this.save.flags; f.intro = 1;
-    for (const k of (q.get('flags') || '').split(',')) if (k) f[k] = 1;
+    if (!q.get('raw')) f.ball = f.gust = f.glide = 1; for (const k of (q.get('flags') || '').split(',')) if (k) f[k] = 1;
     if (q.get('hp')) this.save.maxHp = this.save.hp = +q.get('hp'); if (q.get('dew')) this.save.dew = +q.get('dew');
     this.loadZone(q.get('zone'), q.get('spawn') || ''); this.ui.hudT = 1; this.ui.hud = 1;
     if (q.get('at')) { const [x, z, yaw] = q.get('at').split(',').map(Number); this.player.place(x, z, yaw || PI, this); this.cam.yaw = yaw || PI; this.cam.snap(this.player, this.world.def.cam); }

@@ -267,10 +267,10 @@ export class HeroRig {
     const cP = this.capP.step(-this.accL * 1.3 - (lean - 0.2 * sp) * 0.25, dt), cR = this.capR.step(-bank * 1.1, dt), cB = this.capB.step(clamp(-p.vy * 0.012, -0.07, 0.09) + 0.03 * sp * Math.cos(2 * ph), dt), cT = this.capT.step(-dTw * 0.03, dt);
     const vis = !(p.inv > 0 && st !== 'hurt' && st !== 'dead' && Math.floor(T * 22) % 2 === 0);
     const ov = p.flash > 0 ? { flash: [1, 0.3, 0.2], flashA: p.flash * 0.7 } : (p.hollow > 0.01 ? { tint: [1 - 0.38 * p.hollow, 1 - 0.4 * p.hollow, 1 - 0.4 * p.hollow, 1] } : p.wet > 0.05 ? { tint: [1 - 0.18 * p.wet, 1 - 0.14 * p.wet, 1 - 0.1 * p.wet, 1] } : null);
-    const D = (mesh, mat, M) => { if (vis) r.draw(mesh, mat, M, ov); }, DB = (mesh, mat, L) => D(mesh, mat, M4.mul(W, L)), DR = (mesh, mat, L) => D(mesh, mat, M4.mul(Rw, L));
+    const D = (mesh, mat, M, o) => { if (vis) r.draw(mesh, mat, M, ov || o || null); }, DB = (mesh, mat, L, o) => D(mesh, mat, M4.mul(W, L), o), sv = [null, { tint: [4.5, 0.3, 0.18, 1] }, { tint: [4.6, 1.9, 1.05, 1] }][g.save.flags.scarf | 0], cv = g.save.flags.goldCap ? { tint: [1.7, 1.35, 0.5, 1] } : null, DR = (mesh, mat, L) => D(mesh, mat, M4.mul(Rw, L));
 
-    DB(H.body, m.acorn, M4.ident()); DB(H.face, m.plain, M4.ident()); DB(H.scarf, m.plainLit, M4.ident());
-    if (p.capOff < 1) DB(H.cap, m.cap, M4.trs(0, 0.8 + capY + cB + p.capOff * 2, capZ, cT + p.capOff * 5, capRx + cP, cR, capS));
+    DB(H.body, m.acorn, M4.ident()); DB(H.face, m.plain, M4.ident()); DB(H.scarf, m.plainLit, M4.ident(), sv);
+    if (p.capOff < 1) DB(H.cap, m.cap, M4.trs(0, 0.8 + capY + cB + p.capOff * 2, capZ, cT + p.capOff * 5, capRx + cP, cR, capS), cv);
     const eS = this.fEye, lx = this.fLookX * 0.02, ly = this.fLookY * 0.022;
     for (const sd of [-1, 1]) {
       DB(H.eye, m.plain, M4.trs(sd * 0.125 + lx, 0.56 + ly, 0.322, sd * 0.36, 0, 0, 1, clamp(eS, 0.06, 1.25), 1));
@@ -299,7 +299,7 @@ export class HeroRig {
       if (vis) r.draw(H.blade, m.bladeGlow, M4.mul(Rw, Bl), { tint: [1, 0.72, 0.28, (st === 'attack' ? 0.4 : 0.08 + 0.05 * Math.sin(T * 3)) * bladeS] });
       if (vis) this.trail(p, g, Rw);
     }
-    this.scarf(p, g, W, dt, vis, ov);
+    this.scarf(p, g, W, dt, vis, ov || sv);
     if (p.holdItem) p.holdItem(g, M4.mul(Rw, M4.trs(0, 1.8 + Math.sin(T * 3) * 0.05, 0, T * 2, 0, 0, p.holdK ?? 1)));
     g.shadow(p.x, p.z, 0.44, p.swim ? null : undefined);
   }

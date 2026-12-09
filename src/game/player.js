@@ -40,7 +40,7 @@ export class Player {
     let tvx = 0, tvz = 0, acc = 12;
     if (this.state === 'idle') {
       // planear: la hoja por encima de la cabeza, como un paraguas
-      this.glide = leaf && !this.onGround && !this.swim && this.airT > 0.16 && this.vy < 0 && inp.held('jump');
+      this.glide = leaf && !!s.flags.glide && !this.onGround && !this.swim && this.airT > 0.16 && this.vy < 0 && inp.held('jump');
       const sp = this.swim ? (leaf ? 4.1 : 2.7) : this.glide ? 6.6 : this.lock ? 4.7 : 5.5;
       tvx = mx * sp; tvz = mz * sp;
       if (this.lock) faceLock(); else if (mag > 0.1) this.yaw = angDamp(this.yaw, Math.atan2(mx, mz), 13, dt);
@@ -48,7 +48,7 @@ export class Player {
       else if (this.bufJ > 0 && (this.onGround || this.coy > 0)) this.jump(g);
       else if (!this.onGround && inp.hit('attack') && leaf && this.airT > 0.1) { this.state = 'plunge'; this.t = 0; this.vy = 4; g.sfx('spin'); }   // golpe en caída
       else if (!this.onGround) { /* en el aire sólo se planea o se cae */ }
-      else if (this.holdA > 0.42 && leaf) { this.state = 'charge'; this.t = 0; g.sfx('windup'); }
+      else if (this.holdA > 0.42 && leaf && s.flags.gust) { this.state = 'charge'; this.t = 0; g.sfx('windup'); }
       else if ((inp.hit('attack') || this.bufA > 0) && s.flags.leaf) this.startAttack(g, this.comboT > 0 ? this.nextC : 0, mx, mz, mag);
       else if (inp.hit('action')) { if (g.near) g.near.interact(g); else this.startRoll(g, mx, mz, mag); }
       else if (this.bufR > 0 && !g.near) this.startRoll(g, mx, mz, mag);
@@ -68,7 +68,7 @@ export class Player {
     } else if (this.state === 'roll') {
       const sp = lerp(11, 5, clamp(this.t / 0.42, 0, 1)); tvx = Math.sin(this.rollYaw) * sp; tvz = Math.cos(this.rollYaw) * sp; acc = 40; this.yaw = this.rollYaw;
       if (Math.random() < dt * 30 && this.onGround) g.fx.add('soft', { x: this.x, y: this.y + 0.1, z: this.z, vy: 0.6, size: 0.16, grow: 1.5, life: 0.4, r: 0.8, g: 0.8, b: 0.65, a: 0.5 });
-      if (this.t >= 0.42) { if (inp.held('action') && this.onGround && !this.swim) { this.state = 'ball'; this.t = 0; this.ballV = 7.5; this.ballA = 0; } else { this.state = 'idle'; this.t = 0; } }
+      if (this.t >= 0.42) { if (inp.held('action') && this.onGround && !this.swim && g.save.flags.ball) { this.state = 'ball'; this.t = 0; this.ballV = 7.5; this.ballA = 0; } else { this.state = 'idle'; this.t = 0; } }
     } else if (this.state === 'ball') {
       // hecha una bola: coge velocidad cuesta abajo, embiste y rebota en las paredes
       const sn = Math.sin(this.rollYaw), cs = Math.cos(this.rollYaw), ha = w.hAt(this.x + sn * 0.7, this.z + cs * 0.7), hb = w.hAt(this.x - sn * 0.7, this.z - cs * 0.7), gh = ha > 50 || hb > 50 ? 0 : clamp((ha - hb) / 1.4, -1, 1);
