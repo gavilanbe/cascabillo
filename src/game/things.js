@@ -181,7 +181,7 @@ export class Valve {
 
 // ---------------------------------------------------------------- Don Sapo: el tendero de la charca
 const toadBody = () => {
-  const skin = (x, y, z, t, a, nx, ny) => { if (ny < -0.15 || (z > 0.2 && y < 0.34)) return [0.9, 0.86, 0.6, 1]; const w = Math.sin(x * 23) * Math.sin(z * 19 + y * 9) > 0.72 ? 0.78 : 1, k = (0.62 + 0.4 * ny) * w; return [0.5 * k, 0.62 * k, 0.26 * k, 1]; };
+  const skin = (x, y, z, t, a, nx, ny) => { if (ny < -0.3 || (z > 0.34 && y < 0.3 && Math.abs(x) < 0.4)) return [0.9, 0.86, 0.6, 1]; const w = Math.sin(x * 23) * Math.sin(z * 19 + y * 9) > 0.72 ? 0.78 : 1, k = (0.62 + 0.4 * ny) * w; return [0.36 * k, 0.6 * k, 0.24 * k, 1]; };
   const mb = new MB().lathe([[0.001, 0], [0.5, 0.02], [0.72, 0.22], [0.74, 0.46], [0.6, 0.72], [0.36, 0.88], [0.001, 0.92]], 11, { warp: (x, y, z) => [x * 1.08, y, z * 0.96 + y * 0.12], color: skin });
   for (const s of [-1, 1]) {
     mb.add(new MB().lathe(sph(0.17, 0.17, 4), 8, { color: skin }), M4.trs(s * 0.3, 0.9, 0.22));
@@ -204,9 +204,9 @@ export class Toad extends Npc {
     this.bl -= g.dt || 0; if (this.bl < -0.14) this.bl = 1.5 + Math.random() * 3; if (this.bl < 0) lid = 1;
     const M = M4.trs(this.x, this.y + hop, this.z, this.yaw, lean, 0, 1.25 / Math.sqrt(sy), 1.25 * sy, 1.25 / Math.sqrt(sy));
     g.r.draw(kit(g, 'toad', toadBody), m, M);
-    g.r.draw(kit(g, 'toadSac', toadSac), m, M4.mul(M, M4.trs(0, 0.3, 0.52, 0, 0, 0, 0.6 + sac * 0.75, 0.5 + sac * 0.7, 0.4 + sac * 0.8)));
+    g.r.draw(kit(g, 'toadSac', toadSac), m, M4.mul(M, M4.trs(0, 0.3, 0.5, 0, 0, 0, 0.5 + sac * 0.5, 0.42 + sac * 0.5, 0.4 + sac * 0.6)));
     for (const s of [-1, 1]) { g.r.draw(kit(g, 'toadEye', toadEye), m, M4.mul(M, M4.trs(s * 0.3, 0.95, 0.3, s * 0.25, -0.1, 0))); g.r.draw(kit(g, 'toadLid', toadLid), m, M4.mul(M, M4.trs(s * 0.3, 0.95, 0.3, s * 0.25, -1.5 + lid * 1.35, 0, 1, 1, 1))); }
-    g.r.draw(kit(g, 'toadPad', toadPad), m, M4.mul(M, M4.trs(0, 0.95 + (this.cap ? this.cap.step(0, g.dt || 0) : 0), -0.02, 0.4, -0.12, 0.06, 1.15)));
+    g.r.draw(kit(g, 'toadPad', toadPad), m, M4.mul(M, M4.trs(0, 0.93, -0.2, 0.4, -0.3, 0.06, 0.72)));
     g.shadow(this.x, this.z, 1.3);
   }
 }

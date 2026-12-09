@@ -190,7 +190,6 @@ export class Story {
     b.st = 'rest'; b.t = 0; b.jump = 1; g.sfx('bonk'); g.sfx('alert'); g.cam.shake = 0.3; yield 0.8;
     ui.banner = { title: 'El Gran Bicho Bola', sub: 'Portero de la Madriguera', t: 0, d: 3 }; g.audio.jingle(JINGLES.boss); yield 2.2;
     g.cam.cine = null; ui.barsT = 0; ui.boss = b; p.frozen = false; g.audio.play(SONGS.jefa, 0.3);
-    if (!g.save.flags.bigHint) { g.save.flags.bigHint = 1; ui.toast = { t: 0, w: 640, items: [['L', 'Sombrero, justo a tiempo'], ['J (mantén)', 'Vendaval']] }; }
   }
   *bigEnd(g, b) {
     const p = g.player, f = g.save.flags, w = g.world; f.bigDead = 1; g.ui.boss = null; g.audio.play(null, 0.5); yield 1.2; while (p.frozen) yield;

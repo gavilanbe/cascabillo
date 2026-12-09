@@ -13,6 +13,48 @@ export const SONGS = {
       { inst: 'pad', vol: 0.07, notes: 'B3+D4:6 A3+C4:3 A3+D4:3 B3+D4:3 A3+F#4:3 A3+C4:3 B3+D4:3 G3+B3:6 E3+A3:3 F#3+A3:3 B3+D4:3 G3+C4:3 F#3+A3:3 G3+B3:3' },
     ],
   },
+  // La mixolidio, a galope: una cuesta abajo que no frena.
+  hondonada: {
+    bpm: 132,
+    tracks: [
+      { inst: 'flute', vol: 0.19, notes: 'E5:1 A5:0.5 G5:0.5 F#5:1 E5:1 D5:0.5 E5:0.5 F#5:1 A4:2 E5:1 A5:0.5 B5:0.5 C#6:1 A5:1 G5:0.5 F#5:0.5 E5:1 D5:2 F#5:1 G5:0.5 A5:0.5 B5:1 A5:1 G5:0.5 E5:0.5 D5:1 E5:2 A5:1 G5:0.5 E5:0.5 D5:1 C#5:1 B4:0.5 C#5:0.5 A4:3' },
+      { inst: 'pluck', vol: 0.14, notes: rep('A3:0.5 E4:0.5 A4:0.5 E4:0.5 G3:0.5 D4:0.5 G4:0.5 D4:0.5', 8) },
+      { inst: 'bass', vol: 0.2, notes: 'A2:2 G2:2 A2:2 G2:2 A2:2 G2:2 A2:2 G2:2 D2:2 E2:2 A2:2 E2:2 D2:2 E2:2 A2:4' },
+      { inst: 'shaker', vol: 0.05, notes: rep('C4:0.5 C4:0.25 C4:0.25', 32) },
+      { inst: 'kick', vol: 0.15, notes: rep('C2:1 -:1', 16) },
+    ],
+  },
+  // Mi lidio: un ostinato de gotas y una flauta que flota por encima.
+  helechal: {
+    bpm: 96,
+    tracks: [
+      { inst: 'mallet', vol: 0.15, notes: rep('E3:0.5 B3:0.5 F#4:0.5 B3:0.5 A#3:0.5 F#4:0.5 B3:0.5 G#3:0.5', 6) },
+      { inst: 'flute', vol: 0.17, notes: '-:2 B4:1.5 A#4:0.5 F#4:2 G#4:1 B4:1 E5:3 -:1 D#5:1.5 C#5:0.5 B4:2 A#4:1 G#4:1 F#4:2 E4:2 -:2' },
+      { inst: 'pad', vol: 0.08, notes: 'E3+B3:6 F#3+C#4:6 E3+G#3:6 D#3+B3:6' },
+      { inst: 'bass', vol: 0.17, notes: 'E2:6 F#2:6 C#2:6 B1:6' },
+    ],
+  },
+  // 3/4 en fa: un vals de agua quieta.
+  charca: {
+    bpm: 88,
+    tracks: [
+      { inst: 'pluck', vol: 0.14, notes: rep('F3:1 C4:1 A4:1 C4:1 G3:1 D4:1 Bb3:1 F4:1 D5:1 F4:1 C4:1 E4:1', 2) },
+      { inst: 'flute', vol: 0.17, notes: 'A5:2 G5:1 F5:2 C5:1 D5:1.5 F5:0.5 G5:1 A5:3 C6:2 A5:1 G5:2 F5:1 D5:1.5 C5:0.5 D5:1 F5:3' },
+      { inst: 'bass', vol: 0.18, notes: 'F2:3 F2:3 G2:3 Bb2:3 F2:3 F2:3 Bb2:3 C2:3' },
+      { inst: 'shaker', vol: 0.04, notes: rep('-:1 C4:0.5 C4:0.5 C4:1', 8) },
+    ],
+  },
+  // Do menor, lento: tierra encima y algo que rueda al fondo.
+  madriguera: {
+    bpm: 72,
+    tracks: [
+      { inst: 'mallet', vol: 0.16, notes: rep('C3:1 G3:1 Eb3:1 G3:1 Ab2:1 Eb3:1 C3:1 Eb3:1', 3) },
+      { inst: 'flute', vol: 0.14, notes: '-:4 G4:2 Ab4:1 G4:1 Eb4:3 -:1 C5:2 Bb4:1 Ab4:1 G4:3 -:1 F4:2 Eb4:2' },
+      { inst: 'pad', vol: 0.09, notes: 'C3+G3:8 Ab2+Eb3:8 F2+C3:4 G2+D3:4' },
+      { inst: 'bass', vol: 0.18, notes: 'C2:4 C2:4 Ab1:4 Ab1:4 F1:4 G1:4' },
+      { inst: 'kick', vol: 0.12, notes: rep('C2:3 C2:1', 6) },
+    ],
+  },
   // 4/4, re dórico, con síncopas y una voz media que camina.
   arroyo: {
     bpm: 112,

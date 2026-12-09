@@ -102,6 +102,8 @@ export class Audio {
     if (this.pending) { const p = this.pending; this.pending = null; this.play(p); }
     const s = this.song; if (!s) return;
     const horizon = c.currentTime + 0.25;
+    // percusión que entra cuando hay pelea, sobre el mismo pulso de la canción
+    if (!s.def.noCombat) { const st = s.spb / 2; if (s.cb === undefined) s.cb = 0; for (;;) { const t = s.start + s.cb * st; if (t > horizon) break; const l = this.combat || 0; if (t > c.currentTime - 0.02 && l > 0.05) { const q = s.cb % 8; this.note('shaker', 400, t, 0.05, 0.05 * l, s.gain); if (q === 0 || q === 5) this.note('kick', 55, t, 0.2, 0.2 * l, s.gain); if (q === 2 || q === 6) this.note('snare', 200, t, 0.15, 0.1 * l, s.gain); } s.cb++; } }
     for (const tr of s.tracks) {
       if (!tr.notes.length) continue;
       for (;;) {

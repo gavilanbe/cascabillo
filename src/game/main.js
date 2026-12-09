@@ -146,21 +146,22 @@ export class Game {
     this.player.place(sp[0], sp[1], sp[2], this); this.cam.yaw = sp[2]; this.cam.cine = null; this.cam.snap(this.player, def.cam);
     populate(this); this.story.onEnter(this, id);
     if (!this.epilogue && this.state === 'play' && id !== 'cima') { this.save.zone = id; this.save.spawn = spawn; }
+    if (this.state === 'play') f['v_' + id] = 1;
   }
   goZone(id, spawn) {
     const p = this.player; p.frozen = true;
     this.run((function* (g) {
-      yield* tween(g, 0.35, (k) => { g.r.fadeC = [0, 0, 0]; g.r.fade = k; });
-      g.loadZone(id, spawn); g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name); g.saveGame();
+      g.sfx('gust'); g.ui.wipeOut = false; yield* tween(g, 0.5, (k, l) => { g.r.fadeC = [0.03, 0.04, 0.02]; g.ui.wipe = l; g.r.fade = smooth(0.82, 1, l); });
+      g.loadZone(id, spawn); g.ui.wipeOut = true; const reveal = (k, l) => { g.ui.wipe = 1 - l; g.r.fade = smooth(0.82, 1, 1 - l); }; g.audio.play(SONGS[g.world.def.song]); g.ui.showZone(g.world.def.name); g.saveGame();
       // plano de llegada: empieza alto y abierto, enseñando el sitio, y baja hasta la espalda de la bellota
       const c = g.cam, zc = g.world.def.cam, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), cp = Math.cos(zc.pitch), sp = Math.sin(zc.pitch), ty = p.y + 0.95;
       const e1 = [p.x - sy * cp * zc.dist, ty + sp * zc.dist, p.z - cy * cp * zc.dist], t1 = [p.x, ty, p.z], e0 = [p.x - sy * zc.dist * 1.1, p.y + zc.dist * 1.75, p.z - cy * zc.dist * 1.1], t0 = [p.x + sy * 10, p.y + 1.2, p.z + cy * 10];
       // sólo si el camino de la grúa está despejado: nunca se atraviesa un tronco para lucirse
       let clear = true; for (let k = 0; k <= 10 && clear; k++) { const u = k / 10, x = lerp(e0[0], e1[0], u), y = lerp(e0[1], e1[1], u), z = lerp(e0[2], e1[2], u); if (g.world.hAt(x, z) > y - 0.5 || g.world.solids.some((q) => !q.ent && Math.hypot(q.x - x, q.z - z) < q.r + 0.9)) clear = false; }
-      if (!clear) { yield 0.1; yield* tween(g, 0.4, (k) => { g.r.fade = 1 - k; }); }
+      if (!clear) { yield 0.1; yield* tween(g, 0.5, reveal); }
       else {
         c.cine = { e: e0.slice(), t: t0.slice() }; g.ui.barsT = 0.6;
-        g.run((function* () { yield 0.1; yield* tween(g, 0.5, (k) => { g.r.fade = 1 - k; }); })());
+        g.run((function* () { yield 0.1; yield* tween(g, 0.6, reveal); })());
         yield 0.5; yield* tween(g, 1.7, (k) => { for (let i = 0; i < 3; i++) { c.cine.e[i] = lerp(e0[i], e1[i], k); c.cine.t[i] = lerp(t0[i], t1[i], k); } if (k > 0.6) g.ui.barsT = 0; });
       }
       c.snap(p, zc); c.lx = c.lz = 0; c.cine = null; p.frozen = false;
@@ -242,6 +243,12 @@ export class Game {
   }
   ambient(dt) {
     const c = this.cam, w = this.world, dark = w.def.theme !== 'forest' && !w.def.backdrop, T = c.target;
+    // pelea cerca: la percusión entra; si no, se va sola
+    const pl = this.player; let fight = 0; for (const e of this.ents) if (e.enemy && !e.dead && e.st !== 'idle' && e.st !== 'sleep' && e.st !== 'hang' && Math.hypot(e.x - pl.x, e.z - pl.z) < 13) { fight = 1; break; }
+    this.audio.combat = damp(this.audio.combat || 0, fight, fight ? 4 : 0.7, dt);
+    // el sitio suena: pájaros, agua cerca, madera que cruje
+    this.ambT = (this.ambT || 2) - dt; if (this.ambT <= 0 && this.state === 'play') { this.ambT = dark ? 4 + Math.random() * 6 : 1.4 + Math.random() * 3.5; this.sfx(dark ? 'creak' : 'chirp'); }
+    this.brT = (this.brT || 0) - dt; if (this.brT <= 0) { this.brT = 0.55; let wet = false; for (let k = 0; k < 8 && !wet; k++) { const a = k * TAU / 8; if (w.waterAt(pl.x + Math.cos(a) * 7, pl.z + Math.sin(a) * 7) > -50 || w.waterAt(pl.x + Math.cos(a) * 3, pl.z + Math.sin(a) * 3) > -50) wet = true; } if (wet && this.state === 'play') this.sfx('brook'); }
     // motas flotando alrededor de la cámara
     if (Math.random() < dt * 16) { const a = Math.random() * TAU, d = 2 + Math.random() * 13, col = dark ? [1, 0.7, 0.3] : [0.95, 1, 0.6]; this.fx.add('spark', { x: T[0] + Math.cos(a) * d, y: T[1] - 0.6 + Math.random() * 4, z: T[2] + Math.sin(a) * d, vx: (Math.random() - 0.5) * 0.4, vy: 0.1 + Math.random() * 0.25, vz: (Math.random() - 0.5) * 0.4, size: 0.05 + Math.random() * 0.06, life: 3 + Math.random() * 3, r: col[0], g: col[1], b: col[2], a: 0.8, fadeIn: 0.25, hold: 0.6 }); }
     // hojas que caen

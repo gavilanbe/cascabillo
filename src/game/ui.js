@@ -214,6 +214,15 @@ export class UI {
     this.put(G.drop.heart, m.plainLit, cx, cy, z, Object.assign({}, o, { sc: k, lry: spin, tint: [0.22, 0.14, 0.08, 1] }));
     if (frac > 0) this.put(G.drop.heart, m.gold, cx, cy + R * 0.16, z + R * 1.2, Object.assign({}, o, { sc: k * 0.6, lry: spin, tint: amber }));
   }
+  // Barrido de hojas: la pantalla se tapa de hojas de roble y se destapa al otro lado.
+  drawWipe() {
+    const w = this.wipe || 0; if (w <= 0.002) return; const W = this.W, H = this.H, s = this.s, cols = 8, rows = 5, out = this.wipeOut;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const d = ((out ? cols - 1 - i : i) / cols) * 0.5 + ((i * 7 + j * 3) % 5) * 0.03, k = clamp((w * 1.7 - d) / 0.55, 0, 1); if (k <= 0) continue;
+      const e = 1 - (1 - k) * (1 - k), cx = (i + 0.5 + (j % 2 ? 0.25 : -0.25)) * W / cols + (1 - e) * (out ? 140 : -140) * s, cy = (j + 0.5) * H / rows + (1 - e) * 60 * s;
+      this.blade3(cx, cy, 330 * s * e, ((i * 1.3 + j * 2.1) % 6.28) + (1 - e) * 2.5, 520 + ((i + j) % 3), { lry: (1 - e) * 1.4 });
+    }
+  }
   blade3(cx, cy, L, rz, z, o = {}) { const G = this.g.G.hero, m = this.g.mats, q = Object.assign({ sc: L / 1.3, rz, oy: -0.52, lry: Math.sin(this.g.time * 1.4 + cx) * 0.45 }, o); this.put(G.blade, m.blade, cx, cy, z, q); this.put(G.hilt, m.plainLit, cx, cy, z, q); }
   samara3(cx, cy, S, z, o = {}) { const G = this.g.G.samara, m = this.g.mats, q = Object.assign({ sc: S / 0.82, rx: 1.05, lry: this.g.time * 0.9, ox: 0, oy: 0 }, o); this.put(G.seed, m.twig, cx, cy, z, q); this.put(G.wing, m.plain, cx, cy, z, q); }
   acorn3(cx, cy, S, z, hollow, o = {}) { this.put(this.g.G.husk, this.g.mats.acorn, cx, cy, z, Object.assign({ sc: S / 0.7, oy: -0.35, lry: this.g.time * 1.2, rz: hollow ? 0.5 : 0, tint: hollow ? [0.62, 0.58, 0.55, 1] : [1.1, 1, 0.9, 1] }, o)); }
@@ -287,6 +296,7 @@ export class UI {
     if (this.fin > 0.01) { this.logo(W / 2, H * 0.47, 96, this.fin); this.flourish(W / 2, H * 0.47 + 34 * s, 170 * s * this.fin, this.fin); this.text('Fin', W / 2, H * 0.47 + 84 * s, 32, { align: 'center', font: TITLE_FONT, italic: true, weight: 500, a: this.fin * smooth(0.5, 1, this.fin), spacing: 6 }); }
     this.pauseA = damp(this.pauseA, this.pause ? 1 : 0, 14, g.rawDt || 0.016);
     if (this.pauseA > 0.01) this.drawPause(g, this.pauseA);
+    this.drawWipe();
     // las letras y la tinta van en un lienzo de la misma resolución, compuesto dentro del juego
     const ot = g.r.overlay(this.c); if (!this.ovMat) this.ovMat = material({ t0: ot, mode: 4, blend: 'blend' });
     this.put(this.QW, this.ovMat, W / 2, H / 2, 560, { w: W, h: H });
@@ -369,9 +379,14 @@ export class UI {
     this.slice(lx + R * 3 + 44 * s, y, R, Z + 26, f.samara ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.samara) { this.samara3(lx + R * 3 + 44 * s, y, R * 1.1, Z + 70); ink('Sámara', lx + R * 3 + 44 * s, y + R + 24 * s, 18, { it: true }); }
     const dvx = bx + bw * 0.385; c.strokeStyle = 'rgba(90,56,20,0.5)'; c.lineWidth = 2 * s; c.setLineDash([3 * s, 7 * s]); c.lineCap = 'round'; c.beginPath(); c.moveTo(dvx, by + 62 * s); c.lineTo(dvx, by + bh - 62 * s); c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
     // derecha: la ruta, dibujada a tinta
-    const Zs = [['claro', 'El Claro'], ['arroyo', 'El Arroyo'], ['tocon', 'El Tocón'], ['cima', 'La Cima']], cur = Math.max(0, Zs.findIndex((q) => q[0] === g.world.def.id)), reach = Math.max(cur, f.bossDead ? 3 : f.gate1 || f.samara ? 2 : 0), x0 = dvx + 70 * s, mw = bx + bw - 86 * s - x0, my = by + 118 * s, nx = (k) => x0 + mw * k / 3, ny = (k) => my + Math.sin(k * 2.1 + 0.5) * 12 * s;
-    c.lineCap = 'round'; c.lineWidth = 3.4 * s; c.setLineDash([2 * s, 9 * s]); for (let k = 0; k < 3; k++) { c.strokeStyle = k < reach ? '#b0481a' : 'rgba(90,56,20,0.4)'; c.beginPath(); c.moveTo(nx(k), ny(k)); c.bezierCurveTo(nx(k) + mw / 9, ny(k) - 22 * s, nx(k + 1) - mw / 9, ny(k + 1) + 22 * s, nx(k + 1), ny(k + 1)); c.stroke(); } c.setLineDash([]); c.lineCap = 'butt';
-    Zs.forEach((q, k) => { const x = nx(k), yy = ny(k), on = k <= reach; c.beginPath(); c.arc(x, yy, (k === cur ? 11 : 9) * s, 0, 7); c.fillStyle = on ? '#b0481a' : '#e8d7a8'; c.fill(); c.lineWidth = 2.6 * s; c.strokeStyle = on ? OUT : 'rgba(90,56,20,0.6)'; c.stroke(); ink(q[1], x, yy + 30 * s, 17, { w: k === cur ? 700 : 500, a: on ? 1 : 0.5 }); if (k === cur) this.acorn3(x, yy - 36 * s - Math.abs(Math.sin(T * 3.2)) * 7 * s, 26 * s, Z + 60); });
+    const Zs = { cima: ['La Cima', 0.02, 0], tocon: ['El Tocón', 0.34, 0], madriguera: ['La Madriguera', 0.9, 0], arroyo: ['El Arroyo', 0.34, 1], charca: ['La Charca', 0.72, 1], hondonada: ['La Hondonada', 0.02, 2], claro: ['El Claro', 0.34, 2], helechal: ['El Helechal', 0.72, 2] };
+    const cur = g.world.def.id, x0 = dvx + 70 * s, mw = bx + bw - 96 * s - x0, nx = (id) => x0 + mw * Zs[id][1], ny = (id) => by + (82 + Zs[id][2] * 52) * s, seen = (id) => id === cur || f['v_' + id] || (id === 'claro');
+    c.lineCap = 'round'; c.lineWidth = 3 * s; c.setLineDash([2 * s, 8 * s]);
+    for (const [a2, b2] of [['claro', 'arroyo'], ['claro', 'hondonada'], ['claro', 'helechal'], ['arroyo', 'charca'], ['charca', 'madriguera'], ['arroyo', 'tocon'], ['tocon', 'cima']]) { c.strokeStyle = seen(a2) && seen(b2) ? '#b0481a' : 'rgba(90,56,20,0.4)'; c.beginPath(); c.moveTo(nx(a2), ny(a2)); c.lineTo(nx(b2), ny(b2)); c.stroke(); }
+    c.setLineDash([]); c.lineCap = 'butt';
+    const amb = { hondonada: 'chest_hondonada_c', helechal: 'chest_helechal_c', madriguera: 'chest_madriguera_a' };
+    for (const id in Zs) { const x = nx(id), yy = ny(id), on = seen(id); c.beginPath(); c.arc(x, yy, (id === cur ? 10 : 8) * s, 0, 7); c.fillStyle = on ? '#b0481a' : '#e8d7a8'; c.fill(); c.lineWidth = 2.4 * s; c.strokeStyle = on ? OUT : 'rgba(90,56,20,0.6)'; c.stroke(); if (amb[id] && f[amb[id]]) { c.beginPath(); c.arc(x + 12 * s, yy - 10 * s, 5 * s, 0, 7); c.fillStyle = '#ffb52e'; c.fill(); c.lineWidth = 1.6 * s; c.strokeStyle = OUT; c.stroke(); } ink(on ? Zs[id][0] : '?', x, yy + 23 * s, 15, { w: id === cur ? 700 : 500, a: on ? 1 : 0.5 }); if (id === cur) this.acorn3(x, yy - 30 * s - Math.abs(Math.sin(T * 3.2)) * 6 * s, 22 * s, Z + 60); }
+    if (f.sealHint || f.ambers) ink(`Ámbar ${f.ambers || 0}/3`, x0 + mw, by + 60 * s, 16, { align: 'right', w: 700 });
     // y las teclas, en fichas
     const rows = [['W A S D', 'Mover'], ['J', 'Hoja', 'leaf'], ['L', 'Sombrero'], ['I', 'Sámara', 'samara'], ['K', 'Rodar · Hablar'], ['Espacio', 'Saltar · Planear'], ['Mayús', 'Fijar'], ['Q E', 'Cámara']].filter((q) => !q[2] || f[q[2]]), half = Math.ceil(rows.length / 2);
     this.zk = Z + 30; rows.forEach((q, k) => { const col = k < half ? 0 : 1, x = x0 - 26 * s + col * 222 * s, yy = by + 236 * s + (k - col * half) * 46 * s, kh = 29 * s, kw = Math.round(this.keyW(q[0], kh)); this.key(q[0], x + 88 * s - kw, yy, kh); ink(q[1], x + 100 * s, yy + 1 * s, 19, { align: 'left', font: UI_FONT, w: 600 }); });
