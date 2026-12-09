@@ -1,6 +1,8 @@
 // Objetos del mundo: hierba, zarzas, rocío, nueces-cofre, vecinos, campanilla, verja, proyectiles.
 import { M4, TAU, clamp, lerp, damp, angDamp, smooth } from '../engine/math.js';
 import { drawSnail, drawShroom, Spring } from './chars.js';
+import { MB } from '../engine/mesh.js';
+import { sph, tube } from './models.js';
 
 const PI = Math.PI;
 const LEAFCOL = [[0.45, 0.62, 0.22], [0.62, 0.72, 0.3], [0.3, 0.48, 0.18]];
@@ -115,14 +117,41 @@ export class Lore {
   draw(g) { if (this.quiet) return; const k = 0.8 + 0.2 * Math.sin(g.time * 2); for (const [q, a] of [[1.15, 0.5], [0.72, 0.42], [0.36, 0.36]]) g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.06, this.z, 0, 0, 0, q), { tint: [1, 0.78, 0.38, a * k] }); }
 }
 
+// La Marcescente cuelga de la última rama seca de un retoño viejo; al cogerla, la rama da un latigazo y se queda sola.
+const boughMesh = () => {
+  const mb = new MB(), bark = (x, y, z, t, a, nx, ny) => { const s = 0.78 + 0.34 * (Number.isFinite(ny) ? ny : 0.2) + Math.sin((y || 0) * 11 + (x || 0) * 7) * 0.09; return [0.56 * s, 0.4 * s, 0.25 * s, 1]; }, k = 2.37 / 2.62;
+  const P = (x, y, z) => [x * k, y * k, z * k];
+  mb.add(new MB().lathe([[0.001, -0.1], [0.42, -0.1], [0.34, 0.1], [0.24, 0.32], [0.001, 0.4]], 7, { color: bark }), M4.trs(-1.15 * k, 0, -0.7 * k));
+  tube(mb, [P(-1.15, 0, -0.7), P(-1.12, 0.7, -0.68), P(-1.0, 1.4, -0.58), P(-0.86, 1.9, -0.48)], 0.23, 7, { color: bark });
+  tube(mb, [P(-0.86, 1.9, -0.48), P(-0.62, 2.42, -0.32), P(-0.3, 2.7, -0.15)], 0.15, 6, { color: bark });
+  tube(mb, [P(-0.3, 2.7, -0.15), P(-0.08, 2.74, -0.04), P(0, 2.62, 0)], 0.075, 5, { color: bark });
+  mb.add(new MB().lathe(sph(0.085, 0.085, 3), 5, { color: bark }), M4.trs(0, 2.37, 0));
+  // ramitas peladas y un muñón
+  tube(mb, [P(-1.0, 1.4, -0.58), P(-1.42, 1.86, -0.5), P(-1.6, 2.3, -0.3)], 0.05, 4, { color: bark }); tube(mb, [P(-1.42, 1.86, -0.5), P(-1.7, 1.9, -0.78)], 0.032, 4, { color: bark });
+  tube(mb, [P(-0.62, 2.42, -0.32), P(-0.74, 2.95, -0.62), P(-0.56, 3.3, -0.8)], 0.04, 4, { color: bark }); tube(mb, [P(-0.74, 2.95, -0.62), P(-1.02, 3.2, -0.6)], 0.028, 4, { color: bark });
+  tube(mb, [P(-1.1, 0.8, -0.67), P(-0.78, 0.98, -0.9)], 0.07, 5, { color: bark });
+  for (const [x, z, r] of [[-0.75, -0.5, 0.5], [-1.45, -1.0, -0.9], [-1.5, -0.4, 2.2]]) tube(mb, [[x * k * 0.2 - 1.15 * k * 0.8, 0.22, z * k * 0.2 - 0.7 * k * 0.8], [x * k, 0.05, z * k], [x * k + Math.sin(r) * 0.3, -0.12, z * k + Math.cos(r) * 0.3]], 0.085, 5, { color: bark });
+  return mb;
+};
+let boughM = null;
 export class LeafPickup {
-  constructor(s, g) { Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 1.2, prompt: 'Coger', canInteract: true }); }
+  constructor(s, g) { const taken = !!g.save.flags.leaf; Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 1.2, prompt: 'Coger', canInteract: !taken, taken, tug: 0, whip: 9 }); }
   interact(g) { this.canInteract = false; g.story.getLeaf(g, this); }
-  update(g, dt) { if (Math.random() < dt * (this.fall ? 16 : 4)) g.fx.add('spark', { x: this.x + (Math.random() - 0.5), y: this.y + (this.h ?? 2.25) - 0.6 + Math.random() * 1.2, z: this.z + (Math.random() - 0.5), vy: 0.3, size: 0.12, life: 1, r: 1, g: 0.85, b: 0.4, fadeIn: 0.3 }); }
+  update(g, dt) {
+    this.whip += dt; if (this.taken) return;
+    if (Math.random() < dt * (this.fall ? 16 : 2.5)) g.fx.add('spark', { x: this.x + (Math.random() - 0.5), y: this.y + (this.h ?? 2.25) - 1.4 + Math.random() * 1.2, z: this.z + (Math.random() - 0.5), vy: 0.3, size: 0.12, life: 1, r: 1, g: 0.85, b: 0.4, fadeIn: 0.3 });
+  }
   draw(g) {
-    const T = g.time, f = this.fall || 0, sw = Math.sin(T * 1.3) * 0.22 + Math.sin(T * 5) * 0.5 * f * (1 - f);
-    g.r.draw(g.G.hero.blade, g.mats.blade, M4.mul(M4.trs(this.x + Math.sin(T * 5) * 0.35 * f * (1 - f), this.y + (this.h ?? 2.25), this.z, T * 0.4 + f * 9, 0, sw), M4.trs(0, 0, 0, 0, PI, 0, 1.15)));
-    g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x, this.y + 0.06, this.z, 0, 0, 0, 1.3 + Math.sin(T * 2) * 0.1), { tint: [1, 0.8, 0.3, 0.35] });
+    const T = g.time, f = this.fall || 0, wind = Math.sin(T * 1.1) * 0.5 + Math.sin(T * 2.7 + 1) * 0.3, tug = this.tug, wh = Math.sin(this.whip * 17) * Math.exp(-this.whip * 2.6) * 0.09;
+    const bz = wind * 0.012 + Math.sin(T * 31) * tug * 0.012 + wh, B = M4.trs(this.x, this.y, this.z, -0.8, wh * 0.4, bz);
+    boughM = boughM || boughMesh().build(g.r); g.r.draw(boughM, g.mats.plain, B); g.shadow(this.x - 0.27, this.z - 1.18, 0.9, this.y);
+    if (this.taken) return;
+    // colgada del rabillo: se mece con el aire, tiembla cuando tiran de ella, y al soltarse cae haciendo eses
+    const sw = f ? Math.sin(T * 5) * 0.5 * f * (1 - f) * 2 + 0.2 * (1 - f) : wind * 0.16 + Math.sin(T * 26) * tug * 0.1, tw = f ? f * 9 : 0.5 + wind * 0.22 + Math.sin(T * 19) * tug * 0.12;
+    const hx = this.x + (f ? Math.sin(T * 5) * 0.35 * f * (1 - f) : -bz * 1.6), hy = this.y + (this.h ?? 2.25) + (f ? 0 : 0.02);
+    g.r.draw(g.G.hero.blade, g.mats.blade, M4.mul(M4.trs(hx, hy, this.z, tw, sw * 0.35, sw), M4.trs(0, 0, 0, 0, PI, 0, 1.15)));
+    g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x, this.y + 0.06, this.z, 0, 0, 0, 1.1 + Math.sin(T * 2) * 0.08), { tint: [1, 0.8, 0.3, 0.22] });
+    g.shadow(this.x, this.z, 0.5, this.y);
   }
 }
 

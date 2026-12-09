@@ -455,9 +455,10 @@ export class Story {
       if (Math.hypot(lp.x - p.x, lp.z - p.z) > 0.2) p.yaw = Math.atan2(lp.x - p.x, lp.z - p.z); p.pose = 'look';
       // contrapicado: la bellota mirando arriba y la hoja soltándose por fin
       yield* cineTo(g, [p.x + cx * 3.3 - cz * 1.5, p.y + 0.55, p.z + cz * 3.3 + cx * 1.5], [lp.x, lp.y + 1.35, lp.z], 0.7);
-      g.sfx('wind'); yield 0.5;
+      g.sfx('wind'); yield 0.4; yield* tween(g, 0.9, (k, l) => { lp.tug = l * l; }); lp.tug = 0; lp.whip = 0; g.sfx('click'); g.sfx('hop'); g.cam.shake = 0.1;
+      g.fx.burst('spark', lp.x, lp.y + 2.3, lp.z, 8, { speed: 1.6, up: 0.8, col: [1, 0.9, 0.5], size: 0.14, life: 0.5, grav: 1 });
       yield* tween(g, 1.7, (k, l) => { lp.fall = l; lp.h = lerp(2.25, 1.2, l * l * (3 - 2 * l)); });
-      lp.dead = true; g.save.flags.leaf = 1;
+      lp.taken = true; g.save.flags.leaf = 1;
       yield* st.give(g, 'leaf', 'La Marcescente', 'La hoja que no cae');
       p.state = 'attack'; p.combo = 2; p.t = 0; g.sfx('spin'); yield 0.56; p.state = 'idle'; p.t = 0;   // la estrena con una floritura
       yield* say(g, null, '', 'Se secó en la rama y no quiso soltarse.| Corta como si tuviera *algo que demostrar*.');

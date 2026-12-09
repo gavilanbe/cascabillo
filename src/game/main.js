@@ -172,7 +172,7 @@ export class Game {
       if (c === 'g') e = new Tuft(s); else if (c === 'b') e = new Bramble(s, this); else if (c === 'd') { e = new Pickup(s.x, s.y + 0.35, s.z, 'dew5', false); e.keep = true; }
       else if (c === 'x') e = new Weevil(s, this); else if (c === 'v') e = new Wasp(s); else if (c === 'a') e = new Gall(s);
       else if (c === 'N') e = new Npc(s, this, 'snail'); else if (c === 'M') e = new Npc(s, this, 'shroom'); else if (c === 'h') { e = new Husk(s, this); e.hid = id + (cnt.h = (cnt.h || 0) + 1); } else if (c === 'o') e = new Lore(s, this, id + (cnt.o = (cnt.o || 0) + 1));
-      else if (c === 'L') { if (!f.leaf) e = new LeafPickup(s, this); }
+      else if (c === 'L') e = new LeafPickup(s, this);
       else if (c === 'c') e = new Chest(s, this, id + '_c', def.chest || 'heart'); else if (c === 'k') e = new Chest(s, this, id + '_k', 'dew20');
       else if (c === 'B') { e = new Bell(s, this, 1); e.lockable = true; } else if (c >= '1' && c <= '7') { e = new Gate(s, this, +c, false); if (f[id + '_g' + c]) e.set(this, true, true), e.open = 1; }
       else if (c === 'Z') { if (!f.bossDead) e = new Boss(s); }
