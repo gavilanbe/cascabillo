@@ -211,9 +211,11 @@ export class Game {
       c.snap(p, zc); c.lx = c.lz = 0; c.cine = null; p.frozen = false;
     })(this));
   }
+  // Título: la casa presenta, se monta el logo y la cámara va pasando por tres planos del Claro.
   toTitle() {
-    this.state = 'title'; this.save = newSave(); this.loadZone('claro', 'start'); this.player.hidden = true; this.player.frozen = true;
+    this.state = 'title'; this.save = newSave(); this.save.flags.leaf = 1; this.loadZone('claro', 'start'); const p = this.player; p.hidden = false; p.frozen = true; p.place(24, 31.5, PI, this);
     this.ui.titleA = 1; this.ui.hudT = 0; this.ui.hud = 0; this.ui.barsT = 0; this.ui.menu = null; this.ui.black = 0; this.r.fade = 0; this.audio.play(SONGS.final); this.titleAng = 0.4;
+    this.ui.titleT = this.booted ? 2.6 : 0; this.booted = true; this.shotT = 0; this.shotN = 0; this.ui.logoUp = 0;
   }
   startGame(cont) {
     this.state = 'play'; const p = this.player; p.hidden = false; this.ui.menu = null;
@@ -277,12 +279,19 @@ export class Game {
     ui.update(this, raw);
   }
   titleStep(dt) {
-    const ui = this.ui; this.titleAng += dt * 0.05; const a = this.titleAng;
-    this.cam.cine = { e: [24 + Math.sin(a) * 17, 5.2 + Math.sin(a * 2) * 0.8, 22 + Math.cos(a) * 13], t: [24, 5.2, 27] };
-    if (!ui.menu) { if (this.input.any) { this.audio.unlock(); ui.menu = { items: this.stored && this.stored.flags && this.stored.flags.intro ? ['Continuar', 'Nueva partida'] : ['Nueva partida'], sel: 0 }; this.sfx('menu'); } }
+    const ui = this.ui, p = this.player, lt = ui.titleT - 2.6; ui.titleT += dt; this.titleAng += dt * 0.05; this.shotT += lt > 0 ? dt : 0; const a = this.titleAng, k = this.shotT, D = 13;
+    if (k > D) { this.shotT = 0; this.shotN = (this.shotN + 1) % 3; } this.r.fadeC = [0, 0, 0]; this.r.fade = lt < 0 ? 0 : Math.max(1 - smooth(0, 0.5, k), smooth(D - 0.5, D, k));
+    const u = k / D, S = [
+      { e: [24 + Math.sin(a) * 17, 6.4 + u * 1.2, 22 + Math.cos(a) * 13], t: [24, 4.6, 29] },                       // el Claro entero, girando
+      { e: [26.2 - u * 1.2, 1.55, 28.2 + u * 0.5], t: [22.5, 3.0 + u * 0.25, 33] },                                    // ella, desde abajo, con la Encina detrás
+      { e: [13 + u * 3.5, 2.3, 17.5 + u * 0.6], t: [24.5, 6.2, 44] },                                                    // a ras de hierba, hacia la Encina
+    ][this.shotN]; this.cam.cine = { e: S.e, t: S.t };
+    p.yaw = PI + Math.sin(this.time * 0.3) * 0.25;
+    if (!this.input.any) this.keyUp = true;
+    if (!ui.menu) { if (this.input.any && this.keyUp) { this.keyUp = false; this.audio.unlock(); if (lt < 0) ui.titleT = 2.6; else if (lt < 2.4) ui.titleT = 2.6 + 2.5; else { ui.menu = { items: this.stored && this.stored.flags && this.stored.flags.intro ? ['Continuar', 'Nueva partida'] : ['Nueva partida'], sel: 0 }; this.sfx('menu'); } } }
     else {
       const my = this.input.menuY(); if (my) { ui.menu.sel = clamp(ui.menu.sel - my, 0, ui.menu.items.length - 1); this.sfx('menu'); }
-      if (this.input.hit('action') || this.input.hit('start') || this.input.hit('attack')) { this.sfx('next'); this.startGame(ui.menu.items[ui.menu.sel] === 'Continuar'); }
+      if (this.keyUp && (this.input.hit('action') || this.input.hit('start') || this.input.hit('attack'))) { this.sfx('next'); this.r.fade = 0; this.startGame(ui.menu.items[ui.menu.sel] === 'Continuar'); }
     }
   }
   ambient(dt) {

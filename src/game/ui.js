@@ -177,7 +177,7 @@ export class UI {
   put(mesh, mat, cx, cy, z = 0, o = {}) {
     const G = this.grp, px = o.px ?? cx, py = o.py ?? cy, sc = o.sc ?? 1;
     let M = M4.mul(M4.trs(px, this.H - py, z, o.ry || 0, o.rx || 0, o.rz || 0, sc, sc, sc), M4.trs((cx - px) / sc + (o.ox || 0), (py - cy) / sc + (o.oy || 0), 0, o.lry || 0, o.lrx || 0, o.lrz || 0, o.w ?? 1, o.h ?? 1, o.d ?? 1));
-    if (G) M = M4.mul(G.m, M);
+    if (o.m) M = M4.mul(M, o.m); if (G) M = M4.mul(G.m, M);
     this.g.r.hud(mesh, mat, M, o.tint ? { tint: o.tint } : null);
   }
   group(px, py, rz) { this.grp = { px, py, rz, m: M4.mul(M4.trs(px, this.H - py, 0, 0, 0, rz), M4.trs(-px, -(this.H - py), 0)) }; const c = this.x; c.save(); c.translate(px, py); c.rotate(-rz); c.translate(-px, -py); }
@@ -285,7 +285,7 @@ export class UI {
     }
     if (this.card) this.cardText = this.card;
     if (this.titleA > 0.01) this.drawTitle(g, this.titleA);
-    if (this.fin > 0.01) { this.logo(W / 2, H * 0.47, 96, this.fin); this.flourish(W / 2, H * 0.47 + 34 * s, 170 * s * this.fin, this.fin); this.text('Fin', W / 2, H * 0.47 + 84 * s, 32, { align: 'center', font: TITLE_FONT, italic: true, weight: 500, a: this.fin * smooth(0.5, 1, this.fin), spacing: 6 }); }
+    if (this.fin > 0.01) { this.drawLogo(W / 2, H * 0.42, 0.72, this.fin, 9, false); this.flourish(W / 2, H * 0.47 + 34 * s, 170 * s * this.fin, this.fin); this.text('Fin', W / 2, H * 0.47 + 84 * s, 32, { align: 'center', font: TITLE_FONT, italic: true, weight: 500, a: this.fin * smooth(0.5, 1, this.fin), spacing: 6 }); }
     this.pauseA = damp(this.pauseA, this.pause ? 1 : 0, 14, g.rawDt || 0.016);
     if (this.pauseA > 0.01) this.drawPause(g, this.pauseA);
     // las letras y la tinta van en un lienzo de la misma resolución, compuesto dentro del juego
@@ -335,22 +335,77 @@ export class UI {
     });
     else if (d.done) this.acorn3(bx + bw - 44 * s, by + bh - 40 * s - Math.abs(Math.sin(T * 5)) * 6 * s, 20 * s, 40);
   }
+  // ------------------------------------------------------------ la marca
+  // Cada letra es una pieza: canto extruido, contorno, cara de oro en dos tonos y brillo.
+  // Se pintan una vez, se guardan como textura y entran en pantalla por el renderizador.
+  brand() {
+    if (this.B) return this.B; const r = this.g.r, word = 'Cascabill', F = 150, pad = 36, L = []; let pen = 0;
+    for (let k = 0; k < word.length; k++) {
+      const ch = word[k], fs = k === 0 ? F * 1.34 : F, font = `700 ${fs}px ${TITLE_FONT}`, cv = document.createElement('canvas'), c = cv.getContext('2d'); c.font = font;
+      const mw = Math.ceil(c.measureText(ch).width), w = mw + pad * 2, h = Math.ceil(fs * 1.2) + pad * 2, x = pad, y = pad + fs * 0.9; cv.width = w; cv.height = h;
+      c.font = font; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
+      for (let d = 15; d >= 1; d--) { c.strokeStyle = d > 11 ? '#120a03' : `rgb(${104 - d * 5},${54 - d * 3},${16 - d})`; c.lineWidth = 17; c.strokeText(ch, x + d * 0.25, y + d); }
+      c.strokeStyle = '#170d04'; c.lineWidth = 21; c.strokeText(ch, x, y); c.strokeStyle = '#8a4a14'; c.lineWidth = 12; c.strokeText(ch, x, y);
+      const fc = document.createElement('canvas'); fc.width = w; fc.height = h; const q = fc.getContext('2d'); q.font = font; q.textBaseline = 'alphabetic'; q.lineJoin = 'round';
+      const gr = q.createLinearGradient(0, y - fs * 0.74, 0, y + fs * 0.06); gr.addColorStop(0, '#fff8d2'); gr.addColorStop(0.4, '#ffd65e'); gr.addColorStop(0.5, '#f5a630'); gr.addColorStop(0.86, '#c96c1a'); gr.addColorStop(1, '#e08a2a');
+      q.fillStyle = gr; q.strokeStyle = gr; q.lineWidth = 5; q.strokeText(ch, x, y); q.fillText(ch, x, y);
+      q.globalCompositeOperation = 'source-atop'; q.fillStyle = 'rgba(255,255,238,0.5)'; q.beginPath(); q.ellipse(x + mw * 0.36, y - fs * 0.66, mw * 0.75, fs * 0.17, -0.12, 0, 7); q.fill();
+      q.strokeStyle = 'rgba(120,56,10,0.55)'; q.lineWidth = 7; q.strokeText(ch, x + 2.4, y + 3); q.strokeStyle = 'rgba(255,253,228,0.9)'; q.lineWidth = 3.2; q.strokeText(ch, x - 1.6, y - 2);
+      c.drawImage(fc, 0, 0);
+      const d = c.getImageData(0, 0, w, h), tex = r.texture(new Uint8Array(d.data.buffer), w, h, { smooth: true, repeat: false });
+      L.push({ mat: material({ t0: tex, mode: 4, blend: 'blend' }), w, h, pen, cx: w / 2 - pad, cy: h / 2 - (pad + fs * 0.9), mw }); pen += mw - (k === 0 ? 10 : 7);
+    }
+    return (this.B = { L, width: pen + 92, F });
+  }
+  // lt: segundos desde que empieza a montarse; k: tamaño (1 = 150 px de letra a 720p)
+  drawLogo(cx, cy, k, a, lt, sub = true) {
+    const B = this.brand(), s = this.s * k, T = this.g.time, H = this.g.G.hero, m = this.g.mats, ob = (t) => { t = clamp(t, 0, 1); return 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); }, x0 = cx - B.width * s / 2, n = B.L.length;
+    const arch = (u) => -26 * s * (1 - (2 * u - 1) ** 2), gp = ((T + 2) % 6.5) * 9 - 3;
+    // la Marcescente entra girando y se queda cruzada detrás
+    { const e = clamp(lt / 0.55, 0, 1), o = ob(e); if (e > 0 && a > 0.5) this.blade3(cx + 30 * s + (1 - o) * 520 * s, cy - 58 * s - (1 - o) * 300 * s, 640 * s, -1.2 - (1 - e) * 7 + Math.sin(T * 0.9) * 0.012, 6, { lry: 0, d: 0.03 }); }
+    for (let i = 0; i < n; i++) {
+      const Lt = B.L[i], e = clamp((lt - 0.45 - i * 0.075) / 0.34, 0, 1); if (e <= 0 || a < 0.02) continue;
+      const u = (Lt.pen + Lt.mw / 2) / B.width, sc = ob(e), bob = Math.sin(T * 1.5 + i * 0.7) * 2.2 * s, gl = Math.exp(-((i - gp) ** 2) / 1.4), rz = (0.5 - u) * 0.1 + Math.sin(T * 1.1 + i) * 0.008;
+      const x = x0 + (Lt.pen + Lt.cx) * s, y = cy + arch(u) + Lt.cy * s + bob - (1 - e) * 46 * s - gl * 5 * s;
+      this.put(this.QW, Lt.mat, x + 7 * s, y + 10 * s, 18, { w: Lt.w * s * sc, h: Lt.h * s * sc, rz, tint: [0, 0, 0, 0.36 * a] });
+      this.put(this.QW, Lt.mat, x, y, 20 + i, { w: Lt.w * s * sc, h: Lt.h * s * sc, rz, tint: [1 + gl * 0.5, 1 + gl * 0.5, 1 + gl * 0.42, a] });
+    }
+    // la «o» es ella
+    { const e = clamp((lt - 0.45 - n * 0.075 - 0.1) / 0.5, 0, 1); if (e > 0 && a > 0.5) {
+      const bn = Math.abs(Math.sin(e * Math.PI * 2.5)) * (1 - e) * 70 * s, ax = x0 + (B.width - 38) * s, ay = cy + arch(0.96) - 34 * s - bn - (1 - Math.min(1, e * 3)) * 260 * s + Math.sin(T * 1.5 + 6) * 2.2 * s, S = 138 * s, sq = 1 + Math.sin(T * 2.2) * 0.015 - Math.max(0, 0.5 - bn / (20 * s)) * (1 - e) * 0.3;
+      const bl = (T % 3.7) < 0.12 ? 0.1 : 1, o = { sc: S, oy: -0.42, lry: Math.sin(T * 0.7) * 0.3, rz: -0.07 + Math.sin(T * 1.3) * 0.03, h: sq, w: 1 / sq, d: 0.5 }, P = (mesh, mat, mm) => this.put(mesh, mat, ax, ay, 90, mm ? Object.assign({}, o, { m: mm }) : o);
+      P(H.body, m.acorn); P(H.face, m.plain); P(H.scarf, m.plainLit); P(H.cap, m.cap, M4.trs(0, 0.8, 0, 0, Math.sin(T * 1.3 + 1) * 0.03, 0));
+      for (const sd of [-1, 1]) { P(H.eye, m.plain, M4.trs(sd * 0.125, 0.56, 0.322, sd * 0.36, 0, 0, 1, bl, 1)); P(H.brow, m.plain, M4.trs(sd * 0.125, 0.695, 0.33, sd * 0.36, 0, 0)); } P(H.smile, m.plain, M4.trs(0, 0.395, 0.322));
+    } }
+    // destello que recorre las letras
+    if (lt > 1.6 && a > 0.5 && gp > -1 && gp < n + 1) { const u = clamp(gp / n, 0, 1), gx = x0 + u * (B.width - 90) * s + 30 * s, gy = cy + arch(u) - 88 * s, z = 0.6 + 0.4 * Math.sin(gp * 2); for (const [w, h, r] of [[46, 5, 0], [5, 46, 0], [22, 4, 0.785], [4, 22, 0.785]]) this.flat(gx, gy, w * s * z, h * s * z, 70, [1, 1, 0.9, 0.9], { rz: r + gp * 0.3 }); }
+    if (sub) { const e = clamp((lt - 1.5) / 0.5, 0, 1); if (e > 0 && a > 0.5) {
+      const o = ob(e), py = cy + 20 * s, yy = py + 44 * s * o, pw = 398 * s, ph = 50 * s;
+      this.group(cx, py - 30 * s, Math.sin(T * 1.1) * 0.012 + (1 - e) * 0.12);
+      for (const sx of [-1, 1]) this.flat(cx + sx * pw * 0.36, yy - ph * 0.62, 3 * s, 26 * s, 11, [0.3, 0.2, 0.1, 1]);
+      this.plank(cx, yy, pw, ph, 12, { tint: [0.92, 0.86, 0.78, 1] });
+      this.text('y la hoja que no cae', cx, yy + 10 * s, 31 * k, { align: 'center', font: TITLE_FONT, italic: true, weight: 600, a: a * e, spacing: 2.2, blur: 4 });
+      this.ungroup();
+    } }
+  }
   drawTitle(g, a) {
-    const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time, y = H * 0.36;
-    const bg = c.createRadialGradient(W / 2, y - 20 * s, 40 * s, W / 2, y - 20 * s, 560 * s); bg.addColorStop(0, `rgba(6,12,8,${0.5 * a})`); bg.addColorStop(1, 'rgba(6,12,8,0)'); c.fillStyle = bg; c.fillRect(0, 0, W, H * 0.7);
-    const vg = c.createLinearGradient(0, H * 0.6, 0, H); vg.addColorStop(0, 'rgba(6,12,8,0)'); vg.addColorStop(1, `rgba(6,12,8,${0.6 * a})`); c.fillStyle = vg; c.fillRect(0, H * 0.6, W, H * 0.4);
-    if (a > 0.6) this.blade3(W / 2 + 322 * s, y - 62 * s + Math.sin(T * 1.4) * 3 * s, 104 * s, -0.7 + Math.sin(T * 1.1) * 0.05, 20);
-    this.logo(W / 2, y, 128, a);
-    this.text('y la hoja que no cae', W / 2, y + 54 * s, 33, { align: 'center', font: TITLE_FONT, italic: true, weight: 500, a, spacing: 2.5, blur: 6 });
-    this.flourish(W / 2, y + 84 * s, 200 * s, a);
-    const m = this.menu;
+    const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time, t = this.titleT ?? 99, BOOT = 2.6, lt = t - BOOT, m = this.menu;
+    this.logoUp = damp(this.logoUp || 0, m ? 1 : 0, 6, g.rawDt || 0.016);
+    this.drawLogo(W / 2 - 10 * s, H * (0.335 - 0.05 * this.logoUp), 1 - 0.14 * this.logoUp, a, lt);
     if (m && a > 0.5) m.items.forEach((it, k) => { // tablillas de poste: la elegida se adelanta
-      const sel = k === m.sel, yy = H * 0.735 + k * 62 * s, pw = (sel ? 336 : 288) * s, ph = (sel ? 54 : 46) * s, rz = (k % 2 ? -1 : 1) * 0.014 + (sel ? Math.sin(T * 3) * 0.008 : 0);
+      const sel = k === m.sel, yy = H * 0.7 + k * 62 * s, pw = (sel ? 336 : 288) * s, ph = (sel ? 54 : 46) * s, rz = (k % 2 ? -1 : 1) * 0.014 + (sel ? Math.sin(T * 3) * 0.008 : 0);
       this.plank(W / 2, yy, pw, ph, sel ? 12 : 0, { rz, tint: sel ? [1.2, 1.15, 1.05, 1] : [0.6, 0.56, 0.52, 1] });
       c.save(); c.translate(W / 2, yy); c.rotate(-rz); this.fat(it, 0, 1 * s, sel ? 28 : 24, { align: 'center', base: 'middle', a: a * (sel ? 1 : 0.8) }); c.restore();
       if (sel) { const o = pw / 2 + 30 * s + Math.sin(T * 4) * 3 * s; this.blade3(W / 2 - o - 8 * s, yy, 60 * s, -1.57, 40); this.blade3(W / 2 + o + 8 * s, yy, 60 * s, 1.57, 40); }
     });
-    else if (!m) this.fat('Pulsa una tecla', W / 2, H * 0.84, 25, { align: 'center', a: a * (0.72 + 0.28 * Math.sin(T * 3)), spacing: 1.5 });
+    else if (!m && lt > 2.4) this.fat('Pulsa una tecla', W / 2, H * 0.865, 27, { align: 'center', a: a * (Math.sin(T * 3.2) > -0.35 ? 1 : 0.25), spacing: 2 });
+    if (lt > 2) this.fat('© 2026 GavilanBe', W / 2, H * 0.955, 15, { align: 'center', a: a * 0.85, spacing: 1.5 });
+    // el arranque: la casa presenta
+    if (t < BOOT + 0.9) {
+      const k = 1 - smooth(BOOT, BOOT + 0.9, t), ta = smooth(0.3, 0.9, t) * (1 - smooth(1.9, 2.4, t));
+      c.save(); c.globalAlpha = k; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); c.restore();
+      if (ta > 0.01) { this.fat('GAVILANBE', W / 2, H * 0.5, 44, { align: 'center', a: ta, spacing: lerp(18, 9, smooth(0.3, 2, t)) }); this.fat('presenta', W / 2, H * 0.5 + 40 * s, 20, { align: 'center', a: ta * 0.8, spacing: 4 }); }
+    }
   }
   // Pausa: un tablón que baja colgado de dos cuerdas, con la hoja de ruta clavada encima.
   drawPause(g, a) {

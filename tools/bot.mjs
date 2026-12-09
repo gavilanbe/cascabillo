@@ -20,7 +20,7 @@ const shot = (n) => p.screenshot({ path: `shots/bot-${n}.png` });
 if (only === 'all' || only === 'intro') {
   log('— intro');
   await p.goto(`http://127.0.0.1:${port}/`); await sleep(800); await shot('title');
-  await tap('action'); await sleep(200); await ev(() => { __g.fast = 6; }); await tap('action');
+  for (let k = 0; k < 8 && await ev(() => __g.state === 'title'); k++) { await tap('action'); await sleep(350); } await ev(() => { __g.fast = 6; });
   await sleep(3000); await shot('intro-card');
   ok(await until(() => __g.state === 'play' && !__g.player.frozen && __g.save.flags.intro === 1, 30000), 'la intro termina y deja el control');
   await ev(() => { __g.fast = 1; }); await sleep(600); await shot('intro-end');
