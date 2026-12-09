@@ -17,7 +17,7 @@ import { Weevil, Wasp, Gall, Boss } from './enemies.js';
 import { spawnExtra } from './zones2.js';
 import { populate } from './things.js';
 
-const PI = Math.PI, SAVE_KEY = 'cascabillo.save.v1';
+const PI = Math.PI, SAVE_KEY = 'cascabillo.save.v1', SLOT_KEY = 'cascabillo.slot.';
 const newSave = () => ({ hp: 6, maxHp: 6, dew: 0, flags: { prog2: 1 }, zone: 'claro', spawn: 'start' });
 
 class Cam {
@@ -65,7 +65,10 @@ export class Game {
     this.cam = new Cam(); this.player = new Player(this); this.ents = []; this.rings = []; this.arcs = []; this.co = [];
     this.time = 0; this.dt = 0; this.rawDt = 0; this.stop = 0; this.timeScale = 1; this.samaraOut = false; this.near = null; this.state = 'title'; this.epilogue = false;
     this.q = new URLSearchParams(location.search);
-    try { this.stored = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { this.stored = null; }
+    this.slots = [null, null, null]; this.slot = null; this.stored = null;
+    try { for (let k = 0; k < 3; k++) this.slots[k] = JSON.parse(localStorage.getItem(SLOT_KEY + (k + 1)) || 'null');
+      const old = localStorage.getItem(SAVE_KEY); if (old && !this.slots[0]) { this.slots[0] = JSON.parse(old); localStorage.setItem(SLOT_KEY + 1, old); } if (old) localStorage.removeItem(SAVE_KEY);   // la partida de antes pasa a la primera ranura
+    } catch { /* sin almacenamiento */ }
     this.save = newSave();
     const fit = () => { this.r.resize(innerWidth, innerHeight, 540); this.ui.resize(this.r.iw, this.r.ih); }; addEventListener('resize', fit); fit();
     const unlock = () => this.audio.unlock(); addEventListener('keydown', unlock); addEventListener('pointerdown', unlock);
@@ -160,7 +163,8 @@ export class Game {
       p.pose = null; cam.cine = null; cam.snap(p, g.world.def.cam); g.ui.barsT = 0; g.ui.hudT = 1; p.frozen = false;
     })(this));
   }
-  saveGame() { if (this.epilogue) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); this.stored = JSON.parse(JSON.stringify(this.save)); } catch { /* sin almacenamiento */ } }
+  saveGame() { if (this.epilogue || this.slot === null) return; this.slots[this.slot] = this.stored = JSON.parse(JSON.stringify(this.save)); try { localStorage.setItem(SLOT_KEY + (this.slot + 1), JSON.stringify(this.save)); } catch { /* sin almacenamiento */ } }
+  eraseSlot(k) { this.slots[k] = null; try { localStorage.removeItem(SLOT_KEY + (k + 1)); } catch { /* sin almacenamiento */ } }
   // ------------------------------------------------------------ zonas
   loadZone(id, spawn, envOverride = null, skyOverride = null) {
     const def = ZONES[id]; if (this.world) this.world.free();
@@ -289,10 +293,15 @@ export class Game {
     ][this.shotN]; this.cam.cine = { e: S.e, t: S.t };
     p.yaw = PI + Math.sin(this.time * 0.3) * 0.25;
     if (!this.input.any) this.keyUp = true;
-    if (!ui.menu) { if (this.input.any && this.keyUp) { this.keyUp = false; this.audio.unlock(); if (lt < 0) ui.titleT = 2.6; else if (lt < 2.4) ui.titleT = 2.6 + 2.5; else { ui.menu = { items: this.stored && this.stored.flags && this.stored.flags.intro ? ['Continuar', 'Nueva partida'] : ['Nueva partida'], sel: 0 }; this.sfx('menu'); } } }
+    if (!ui.menu) { if (this.input.any && this.keyUp) { this.keyUp = false; this.audio.unlock(); if (lt < 0) ui.titleT = 2.6; else if (lt < 2.4) ui.titleT = 2.6 + 2.5; else { const last = +(this.slot ?? Math.max(0, this.slots.findIndex((v) => v))); ui.menu = { items: [0, 1, 2], sel: last, del: false, t: 0 }; this.sfx('menu'); } } }
     else {
-      const my = this.input.menuY(); if (my) { ui.menu.sel = clamp(ui.menu.sel - my, 0, ui.menu.items.length - 1); this.sfx('menu'); }
-      if (this.keyUp && (this.input.hit('action') || this.input.hit('start') || this.input.hit('attack'))) { this.sfx('next'); this.r.fade = 0; this.startGame(ui.menu.items[ui.menu.sel] === 'Continuar'); }
+      const m = ui.menu, inp = this.input, full = !!this.slots[m.sel]; m.t += dt;
+      if (m.del) { if (this.keyUp && inp.hit('action')) { this.eraseSlot(m.sel); m.del = false; this.sfx('hollow'); } else if (this.keyUp && (inp.hit('guard') || inp.hit('start') || inp.hit('attack') || inp.menuY())) { m.del = false; this.sfx('menu'); } }
+      else {
+        const my = inp.menuY(); if (my) { m.sel = clamp(m.sel - my, 0, 2); this.sfx('menu'); }
+        if (this.keyUp && inp.hit('guard') && full) { m.del = true; this.sfx('alert'); }
+        else if (this.keyUp && (inp.hit('action') || inp.hit('start') || inp.hit('attack'))) { this.sfx('next'); this.r.fade = 0; this.slot = m.sel; this.stored = this.slots[m.sel]; this.startGame(full); }
+      }
     }
   }
   ambient(dt) {

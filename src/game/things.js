@@ -131,7 +131,7 @@ export class RotLog {
   update(g, dt) {
     this.shake = Math.max(0, this.shake - dt * 3); const p = g.player; if (p.state !== 'ball') return;
     const ax = this.turned ? p.z - this.z : p.x - this.x, ac = this.turned ? p.x - this.x : p.z - this.z;
-    if (Math.abs(ax) < 2.3 && Math.abs(ac) < 1.35) { if (p.ballV > 8.3) this.smash(g); else { this.shake = 1; p.bonk(g, 1); } }
+    if (Math.abs(ax) < 2.3 && Math.abs(ac) < 1.35) { if (p.ballV > 7) this.smash(g); else { this.shake = 1; p.bonk(g, 1); } }
   }
   draw(g) {
     const body = kit(g, 'rotlog', () => new MB().lathe([[0.001, -2.15], [0.62, -2.15], [0.74, -2.0], [0.7, -0.8], [0.78, 0.2], [0.7, 1.2], [0.74, 2.0], [0.62, 2.15], [0.001, 2.15]], 8, { uRep: 2, vRep: 2, color: (x, y, z, t, a, nx, ny, nz) => shade(0.34 + 0.34 * nz + 0.1 * Math.sin(y * 5), 0.5) }));

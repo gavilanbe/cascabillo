@@ -68,29 +68,42 @@ export class Player {
     } else if (this.state === 'roll') {
       const sp = lerp(11, 5, clamp(this.t / 0.42, 0, 1)); tvx = Math.sin(this.rollYaw) * sp; tvz = Math.cos(this.rollYaw) * sp; acc = 40; this.yaw = this.rollYaw;
       if (Math.random() < dt * 30 && this.onGround) g.fx.add('soft', { x: this.x, y: this.y + 0.1, z: this.z, vy: 0.6, size: 0.16, grow: 1.5, life: 0.4, r: 0.8, g: 0.8, b: 0.65, a: 0.5 });
-      if (this.t >= 0.42) { if (inp.held('action') && this.onGround && !this.swim && g.save.flags.ball) { this.state = 'ball'; this.t = 0; this.ballV = 7.5; this.ballA = 0; this.rev = 0; } else { this.state = 'idle'; this.t = 0; } }
+      if (this.t >= 0.42) { if (inp.held('action') && this.onGround && !this.swim && g.save.flags.ball) { this.state = 'ball'; this.t = 0; this.ballV = 0; this.ballA = 0; this.rev = 0; this.revOn = true; } else { this.state = 'idle'; this.t = 0; } }
     } else if (this.state === 'ball') {
       // hecha una bola: coge velocidad cuesta abajo, embiste y rebota en las paredes
       const sn = Math.sin(this.rollYaw), cs = Math.cos(this.rollYaw), ha = w.hAt(this.x + sn * 0.7, this.z + cs * 0.7), hb = w.hAt(this.x - sn * 0.7, this.z - cs * 0.7), gh = ha > 50 || hb > 50 ? 0 : clamp((ha - hb) / 1.4, -1, 1);
-      if (mag > 0.2) this.rollYaw = angDamp(this.rollYaw, Math.atan2(mx, mz), 3.4, dt);
-      // arrancada: quieta y encogida gira sobre sí misma cogiendo impulso; al empujar, sale disparada
-      const revving = mag < 0.2 && this.onGround && !this.swim && (this.rev > 0 || this.ballV <= 3.3 || this.t < 0.06);
-      if (revving) {
-        const r0 = this.rev || 0; this.rev = Math.min(1, r0 + dt * 1.15 + 0.001); this.ballV = 0; this.ballA += (16 + this.rev * 46) * dt; tvx = 0; tvz = 0; acc = 60; this.yaw = this.rollYaw;
-        this.revT = (this.revT || 0) - dt; if (this.revT < 0) { this.revT = 0.2 - this.rev * 0.13; g.sfx('whirr'); inp.rumble(0.2 + this.rev * 0.4, 60); }
-        if (r0 < 1 && this.rev >= 1) { g.sfx('shine'); this.flash = 0.6; g.ring(this.x, this.y + 0.1, this.z, 3, [1, 0.9, 0.5]); }
-        g.cam.shake = Math.max(g.cam.shake, this.rev * 0.05);
-        for (let k = 0; k < 2; k++) if (Math.random() < dt * (20 + this.rev * 50)) { const a = this.rollYaw + PI + (Math.random() - 0.5) * 1.3, sp = 2 + this.rev * 6; g.fx.add(Math.random() < 0.3 ? 'spark' : 'soft', { x: this.x - sn * 0.3, y: this.y + 0.08, z: this.z - cs * 0.3, vx: Math.sin(a) * sp, vy: 0.6 + Math.random() * (1 + this.rev * 2), vz: Math.cos(a) * sp, drag: 3, size: 0.14, grow: 1.6, life: 0.4, r: 0.9, g: 0.84, b: 0.62, a: 0.6 }); }
+      if (this.revOn) {
+        // peonza: mientras mantienes K gira en el sitio; cada toque de J o Espacio la aprieta más; al soltar, sale disparada hacia donde apuntes
+        if (mag > 0.2) this.rollYaw = angDamp(this.rollYaw, Math.atan2(mx, mz), 12, dt);
+        this.rev = this.rev < 0.4 ? Math.min(0.4, this.rev + dt * 0.9) : Math.max(0.4, this.rev - dt * 0.1); this.pump = Math.max(0, (this.pump || 0) - dt * 5);
+        if (inp.hit('attack') || this.bufJ > 0) { this.bufJ = 0; const full = this.rev >= 1; this.rev = Math.min(1, this.rev + 0.2); this.pump = 1; g.sfx('roll'); g.sfx(this.rev >= 1 && !full ? 'shine' : 'click'); if (this.rev >= 1 && !full) { this.flash = 0.6; g.ring(this.x, this.y + 0.1, this.z, 3.4, [1, 0.9, 0.5]); } g.cam.shake = Math.max(g.cam.shake, 0.08 + this.rev * 0.1); inp.rumble(0.5, 70);
+          g.fx.burst('soft', this.x - sn * 0.4, this.y + 0.12, this.z - cs * 0.4, 6, { speed: 3 + this.rev * 3, up: 1.4, col: [0.9, 0.85, 0.66], size: 0.22, life: 0.4, grav: 0, drag: 3, extra: { grow: 1.5 } }); }
+        this.ballV = 0; this.ballA += (18 + this.rev * 52) * dt; tvx = 0; tvz = 0; acc = 60; this.yaw = this.rollYaw;
+        this.revT = (this.revT || 0) - dt; if (this.revT < 0) { this.revT = 0.2 - this.rev * 0.14; g.sfx('whirr'); inp.rumble(0.15 + this.rev * 0.35, 50); }
+        g.cam.shake = Math.max(g.cam.shake, this.rev * 0.045);
+        for (let k = 0; k < 2; k++) if (Math.random() < dt * (16 + this.rev * 60)) { const a = this.rollYaw + PI + (Math.random() - 0.5) * 1.3, sp = 2 + this.rev * 7; g.fx.add(Math.random() < 0.2 + this.rev * 0.3 ? 'spark' : 'soft', { x: this.x - sn * 0.3, y: this.y + 0.08, z: this.z - cs * 0.3, vx: Math.sin(a) * sp, vy: 0.6 + Math.random() * (1 + this.rev * 2.4), vz: Math.cos(a) * sp, drag: 3, size: 0.14, grow: 1.6, life: 0.4, r: 0.95, g: 0.86, b: 0.6, a: 0.6 }); }
+        if (!inp.held('action')) {
+          const k = this.rev; this.revOn = false; this.rev = 0;
+          if (k < 0.14) { this.state = 'idle'; this.t = 0; }
+          else { this.t = 0; this.ballV = 9 + k * 11; g.sfx('gust'); g.sfx('roll'); g.ring(this.x, this.y + 0.1, this.z, 3 + k * 3, [1, 0.95, 0.7]); g.cam.punch(Math.sin(this.rollYaw), Math.cos(this.rollYaw), 0.25 + k * 0.35); inp.rumble(0.8, 160); g.fx.burst('soft', this.x, this.y + 0.15, this.z, 14, { speed: 4, up: 1.2, col: [0.86, 0.82, 0.66], size: 0.24, life: 0.5, grav: 0, drag: 3, extra: { grow: 1.5 } }); }
+        }
       } else {
-        if (this.rev > 0.02) { const k = this.rev; this.rev = 0; if (mag > 0.2) this.rollYaw = Math.atan2(mx, mz); this.ballV = 8.5 + k * 10.5; g.sfx('gust'); g.sfx('roll'); g.ring(this.x, this.y + 0.1, this.z, 3 + k * 3, [1, 0.95, 0.7]); g.cam.punch(Math.sin(this.rollYaw), Math.cos(this.rollYaw), 0.3 + k * 0.3); inp.rumble(0.8, 160); g.fx.burst('soft', this.x, this.y + 0.15, this.z, 14, { speed: 4, up: 1.2, col: [0.86, 0.82, 0.66], size: 0.24, life: 0.5, grav: 0, drag: 3, extra: { grow: 1.5 } }); }
-        this.rev = 0;
-        this.ballV = clamp(this.ballV + (-gh * 20 + (mag > 0.2 ? 2.4 : -2) - Math.max(0, this.ballV - 9) * 0.7) * dt, 3, g.save.flags.wax ? 21 : 19); this.ballA += this.ballV * dt / 0.4;
+        // suelta: rueda sola; se gobierna con la dirección, las cuestas la aceleran y el llano la va frenando
+        if (mag > 0.2) this.rollYaw = angDamp(this.rollYaw, Math.atan2(mx, mz), 3.6 - clamp((this.ballV - 9) / 10, 0, 1) * 1.2, dt);
+        this.ballV = clamp(this.ballV + (-gh * 20 - 0.8 - Math.max(0, this.ballV - 11) * 0.5) * dt, 0, g.save.flags.wax ? 22 : 20); this.ballA += this.ballV * dt / 0.4;
+        tvx = Math.sin(this.rollYaw) * this.ballV; tvz = Math.cos(this.rollYaw) * this.ballV; acc = 40; this.yaw = this.rollYaw; g.cam.fovK = Math.max(g.cam.fovK, clamp((this.ballV - 8) / 10, 0, 1) * 0.2);
       }
-      if (!revving) { tvx = Math.sin(this.rollYaw) * this.ballV; tvz = Math.cos(this.rollYaw) * this.ballV; acc = 40; } this.yaw = this.rollYaw; g.cam.fovK = Math.max(g.cam.fovK, clamp((this.ballV - 8) / 9, 0, 1) * 0.2);
       if (this.onGround && Math.random() < dt * (14 + this.ballV * 2)) g.fx.add('soft', { x: this.x - sn * 0.3, y: this.y + 0.1, z: this.z - cs * 0.3, vx: (Math.random() - 0.5), vy: 0.7, vz: (Math.random() - 0.5), size: 0.15, grow: 1.6, life: 0.45, r: 0.82, g: 0.8, b: 0.66, a: 0.5 });
       if (this.ballV > 10 && this.onGround && Math.random() < dt * 16) g.fx.add('leaf', { x: this.x, y: this.y + 0.2, z: this.z, vx: -sn * 2 + (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 2, vz: -cs * 2 + (Math.random() - 0.5) * 3, grav: 6, size: 0.1, life: 0.8, r: 0.8, g: 0.55, b: 0.2, spin: 6 });
       for (const e of g.ents) { if (e.dead || !e.hittable || !(e.enemy || e.breakable) || e.st === 'sleep') continue; if (Math.hypot(e.x - this.x, e.z - this.z) < this.r + e.r * 0.85 + 0.2 && Math.abs(e.y - this.y) < 1.4 && this.ballV > 5.5) { const res = e.onRam ? e.onRam(g, this) : e.onHit(g, this.ballV > 11 ? 2 : 1, this.x, this.z, 7 + this.ballV * 0.5, 'ram'); if (res !== 'pass') { g.cam.shake = Math.max(g.cam.shake, 0.2); inp.rumble(0.6, 110); if (!e.breakable) { this.bonk(g, 0.5); break; } } } }
-      if (this.state === 'ball') { if (this.swim) this.state = 'idle'; else if (this.bufJ > 0 && this.onGround) { this.state = 'idle'; this.jump(g, 1); tvx = this.vx; tvz = this.vz; acc = 0; } else if (!inp.held('action') && this.t > 0.15) { this.state = 'idle'; this.t = 0; } }
+      if (this.state === 'ball') {
+        if (this.swim) { this.state = 'idle'; this.revOn = false; }
+        else if (!this.revOn) {
+          if (this.bufJ > 0 && this.onGround) { this.state = 'idle'; this.jump(g, 1); tvx = this.vx; tvz = this.vz; acc = 0; }
+          else if (inp.hit('action') && this.onGround && this.t > 0.12) { this.revOn = true; this.rev = 0; g.sfx('land'); g.fx.burst('soft', this.x + sn * 0.4, this.y + 0.12, this.z + cs * 0.4, 8, { speed: 3, up: 1, col: [0.86, 0.82, 0.66], size: 0.22, life: 0.4, grav: 0, drag: 3 }); }
+          else if (this.ballV < 4 && this.t > 0.3 && gh > -0.1) { this.state = 'idle'; this.t = 0; }
+        }
+      }
     } else if (this.state === 'charge') {
       // carga el vendaval: suelta para girar con toda la hoja
       tvx = mx * 2; tvz = mz * 2; if (this.lock) faceLock(); else if (mag > 0.1) this.yaw = angDamp(this.yaw, Math.atan2(mx, mz), 9, dt);
@@ -158,6 +171,7 @@ export class Player {
   }
   startRoll(g, mx, mz, mag) {
     if (this.swim || !this.onGround) return;
+    if (mag <= 0.2 && g.save.flags.ball) { this.state = 'ball'; this.t = 0; this.bufR = 0; this.ballV = 0; this.ballA = 0; this.rev = 0; this.revOn = true; this.rollYaw = this.yaw; g.sfx('roll'); return; }   // quieta: directa a la peonza
     this.state = 'roll'; this.t = 0; this.bufR = 0; this.rollYaw = mag > 0.2 ? Math.atan2(mx, mz) : this.yaw; this.twist = 0; g.sfx('roll');
   }
   // Devuelve 'block' si lo paró con el sombrero, true si dolió.

@@ -201,8 +201,8 @@ export class Story {
       yield* L('Me llaman *Tío Ovillo*.| Yo enseñé a rodar a media Hondonada.', { shot: 'close', emote: 'laugh', react: 'nod' });
       yield* L('Mis sobrinos se han echado a perder.| Ruedan con los gorgojos, por las sobras.| Y a esos *no los corta ninguna hoja*.', { shot: 'npc', emote: 'sad', react: 'sad' });
       yield* L('Pero tú eres ~redonda~, y eso no se desperdicia.| Mira: te encoges, te sueltas… y que la cuesta haga el resto.', { shot: 'two', emote: 'curl', react: 'look' });
-      yield 1.2; yield* this.learn(g, 'ball', 'Rodar en bola', 'Mantén K · quieta coges impulso', [['K (mantener)', 'Rodar en bola'], ['K quieta, luego dirección', 'Arrancada']]);
-      yield* L('Y si no hay cuesta, te la inventas.| Quieta, encogida, girando sobre ti misma… y cuando no puedas más, *sales disparada*.', { shot: 'two', emote: 'curl', react: 'surprise' });
+      yield 1.2; yield* this.learn(g, 'ball', 'Rodar en bola', 'Mantén K y suelta', [['K (mantener)', 'Girar'], ['J', 'Apretar más'], ['Soltar K', 'Salir rodando']]);
+      yield* L('Y si no hay cuesta, te la inventas.| Te encoges y giras sobre ti misma, sin moverte del sitio.| Aprietas, aprietas… y cuando te sueltas, *sales disparada*.', { shot: 'two', emote: 'curl', react: 'surprise' });
       yield* L('Con carrerilla no hay *tronco podrido* que aguante.| Ni sobrino mío que no acabe ~panza arriba~.', { shot: 'close', emote: 'laugh', react: 'brave' });
       yield* L('Al fondo de la Hondonada la tierra guarda algo que llora ámbar.| Cuesta abajo y sin frenos, hija.', { shot: 'npc', emote: 'lean', react: 'nod' });
     } else if (!f.chest_hondonada_c) yield* L('El tronco del último repecho no se aparta solo.| *Carrerilla*, hija.| Carrerilla.', { shot: 'npc', emote: 'curl', react: 'nod' });
@@ -387,7 +387,7 @@ export class Story {
   }
   // La Marcescente habla poco y a destiempo: plano corto de la bellota mirándose la hoja.
   *leafSays(g, lines) {
-    const p = g.player, cam = g.cam; if (window.__botSkip || !g.save.flags.leaf) return; while (p.frozen || p.busy || cam.cine) yield;
+    const p = g.player, cam = g.cam; if (window.__botSkip || !g.save.flags.leaf) return; while (p.frozen || p.busy || cam.cine || p.state !== 'idle' || !p.onGround) yield;   // nunca corta un tajo, un salto ni una bola
     p.frozen = true; p.lock = null; g.ui.barsT = 0.55; const back = { e: cam.eye.slice(), t: cam.target.slice() }, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     p.pose = 'think'; p.poseAt = g.time; yield* cineTo(g, [p.x + fx * 2.7 + fz * 1.5, p.y + 1.2, p.z + fz * 2.7 - fx * 1.5], [p.x, p.y + 0.42, p.z], 0.5);
     for (const [t, react] of lines) { if (react) { p.pose = react; p.poseAt = g.time; } yield* say(g, { x: p.x, y: p.y, z: p.z, hy: 1.55 }, 'La Marcescente', t, LEAF); }

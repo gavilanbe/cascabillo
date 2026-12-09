@@ -416,15 +416,30 @@ export class UI {
   drawTitle(g, a) {
     const c = this.x, W = this.W, H = this.H, s = this.s, T = g.time, t = this.titleT ?? 99, BOOT = 2.6, lt = t - BOOT, m = this.menu;
     this.logoUp = damp(this.logoUp || 0, m ? 1 : 0, 6, g.rawDt || 0.016);
-    this.drawLogo(W / 2 - 10 * s, H * (0.335 - 0.05 * this.logoUp), 1 - 0.14 * this.logoUp, a, lt);
-    if (m && a > 0.5) m.items.forEach((it, k) => { // tablillas de poste: la elegida se adelanta
-      const sel = k === m.sel, yy = H * 0.7 + k * 62 * s, pw = (sel ? 336 : 288) * s, ph = (sel ? 54 : 46) * s, rz = (k % 2 ? -1 : 1) * 0.014 + (sel ? Math.sin(T * 3) * 0.008 : 0);
-      this.plank(W / 2, yy, pw, ph, sel ? 12 : 0, { rz, tint: sel ? [1.2, 1.15, 1.05, 1] : [0.6, 0.56, 0.52, 1] });
-      c.save(); c.translate(W / 2, yy); c.rotate(-rz); this.fat(it, 0, 1 * s, sel ? 28 : 24, { align: 'center', base: 'middle', a: a * (sel ? 1 : 0.8) }); c.restore();
-      if (sel) { const o = pw / 2 + 30 * s + Math.sin(T * 4) * 3 * s; this.blade3(W / 2 - o - 8 * s, yy, 60 * s, -1.57, 40); this.blade3(W / 2 + o + 8 * s, yy, 60 * s, 1.57, 40); }
-    });
+    this.drawLogo(W / 2 - 10 * s, H * (0.335 - 0.085 * this.logoUp), 1 - 0.26 * this.logoUp, a, lt);
+    if (m && a > 0.5) {   // tres tablas, una por partida: dónde va, cuánta savia y qué lleva recogido
+      const NAMES = { claro: 'El Claro', arroyo: 'El Arroyo', tocon: 'El Tocón', cima: 'La Cima', hondonada: 'La Hondonada', helechal: 'El Helechal', charca: 'La Charca', madriguera: 'La Madriguera' };
+      m.items.forEach((it, k) => {
+        const sv = g.slots[k], sel = k === m.sel, en = smooth(0, 0.35, (m.t || 0) - k * 0.07), yy = H * 0.625 + k * 68 * s + (1 - en) * 60 * s, pw = (sel ? 640 : 590) * s, ph = (sel ? 60 : 52) * s, rz = (k % 2 ? -1 : 1) * 0.008 + (sel ? Math.sin(T * 3) * 0.005 : 0), del = sel && m.del;
+        const x0 = W / 2 - pw / 2, al = a * en * (sel ? 1 : 0.8);
+        this.plank(W / 2, yy, pw, ph, sel ? 12 : 0, { rz, tint: del ? [1.3, 0.7, 0.6, 1] : sel ? [1.2, 1.15, 1.05, 1] : [0.6, 0.56, 0.52, 1] });
+        this.plank(x0 + 34 * s, yy, 44 * s, ph - 14 * s, sel ? 20 : 8, { rz: -0.05, tint: sv ? [1.15, 0.95, 0.6, 1] : [0.75, 0.72, 0.68, 1] }); this.fat(String(k + 1), x0 + 34 * s, yy + 1 * s, 26, { align: 'center', base: 'middle', a: al });
+        if (del) this.fat('¿Borrar?   K  Sí   ·   L  No', W / 2 + 20 * s, yy + 1 * s, 23, { align: 'center', base: 'middle', a: al });
+        else if (!sv) this.fat('Partida nueva', x0 + 74 * s, yy + 1 * s, sel ? 24 : 22, { base: 'middle', a: al * 0.75 });
+        else {
+          const f = sv.flags || {}; this.fat(f.done ? 'Fin · ' + NAMES[sv.zone] : NAMES[sv.zone] || '', x0 + 74 * s, yy + 1 * s, sel ? 24 : 22, { base: 'middle', a: al });
+          let x = x0 + pw - 22 * s; const stat = (txt, icon) => { c.font = `${Math.round(19 * s)}px ${FAT}`; this.fat(txt, x, yy + 2 * s, 19, { align: 'right', base: 'middle', a: al }); x -= c.measureText(txt).width + 22 * s; icon(x + 4 * s); x -= 30 * s; };
+          stat(`${f.pines || 0}/20`, (ix) => this.acorn3(ix, yy, 20 * s, 40, false, { tint: [1.5, 1.1, 0.3, 1] }));
+          stat(`${f.husks || 0}/12`, (ix) => this.acorn3(ix, yy, 20 * s, 40, true));
+          stat(`${f.ambers || 0}/3`, (ix) => this.put(g.G.drop.heart, g.mats.gold, ix, yy, 40, { sc: 62 * s, lry: T * 1.1, tint: [1.5, 0.85, 0.2, 1] }));
+          stat(String((sv.maxHp || 6) / 2), (ix) => this.drop3(ix, yy, 11 * s, 'heart', 1, 40));
+        }
+        if (sel && !del) { const o = pw / 2 + 26 * s + Math.sin(T * 4) * 3 * s; this.blade3(W / 2 - o - 8 * s, yy, 60 * s, -1.57, 40); this.blade3(W / 2 + o + 8 * s, yy, 60 * s, 1.57, 40); }
+      });
+      if (!m.del) this.fat(g.slots[m.sel] ? 'K  Seguir   ·   L  Borrar' : 'K  Empezar', W / 2, H * 0.965, 15, { align: 'center', a: a * 0.8, spacing: 1 });
+    }
     else if (!m && lt > 2.4) this.fat('Pulsa una tecla', W / 2, H * 0.865, 27, { align: 'center', a: a * (Math.sin(T * 3.2) > -0.35 ? 1 : 0.25), spacing: 2 });
-    if (lt > 2) this.fat('© 2026 GavilanBe', W / 2, H * 0.955, 15, { align: 'center', a: a * 0.85, spacing: 1.5 });
+    if (lt > 2 && !m) this.fat('© 2026 GavilanBe', W / 2, H * 0.955, 15, { align: 'center', a: a * 0.85, spacing: 1.5 });
     // el arranque: la casa presenta
     if (t < BOOT + 0.9) {
       const k = 1 - smooth(BOOT, BOOT + 0.9, t), ta = smooth(0.3, 0.9, t) * (1 - smooth(1.9, 2.4, t));
