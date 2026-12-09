@@ -10,9 +10,9 @@ import { ZONES } from './zones.js';
 import { Fx } from './fx.js';
 import { Player } from './player.js';
 import { UI } from './ui.js';
-import { Story, tween } from './story.js';
+import { Story, tween, fit } from './story.js';
 import { SONGS, JINGLES, makeSfx } from './music.js';
-import { Tuft, Bramble, Pickup, Chest, Npc, Husk, Lore, LeafPickup, Bell, Gate, Samara } from './entities.js';
+import { Tuft, Bramble, Pickup, Chest, Npc, Husk, Lore, LeafPickup, Bell, Gate, Samara, Jay } from './entities.js';
 import { Weevil, Wasp, Gall, Boss } from './enemies.js';
 import { spawnExtra } from './zones2.js';
 import { populate } from './things.js';
@@ -114,13 +114,50 @@ export class Game {
     for (const e of this.ents) { if (e.dead || !e.hittable) continue; if (Math.hypot(e.x - x, e.z - z) < rad + e.r * 0.6 && Math.abs(e.y - y) < 2) e.onHit(this, dmg, x, z, 9, 'shock'); else if (e.onShock && Math.hypot(e.x - x, e.z - z) < rad + 1) e.onShock(this); }
   }
   throwSamara() { this.samaraOut = true; this.spawn(new Samara(this)); this.sfx('throw'); }
+  // La bellota cae: el golpe se congela, el sombrero salta, se queda hueca y gris como sus hermanas,
+  // la hoja se le escapa, pasa la sombra del arrendajo (que no entierra lo que suena a hueco)
+  // y el iris se cierra. Despierta donde entró, y el sombrero le cae encima.
   die() {
-    const p = this.player; p.state = 'dead'; p.t = 0; p.lock = null;
+    const p = this.player; p.state = 'dead'; p.t = 0; p.lock = null; this.ui.boss = null;
     this.run((function* (g) {
-      g.audio.play(null, 0.3); g.audio.jingle(JINGLES.down); yield* tween(g, 0.5, (k) => { p.capOff = k * 0.5; }); yield 1.3;
-      yield* tween(g, 0.6, (k) => { g.r.fadeC = [0, 0, 0]; g.r.fade = k; });
-      g.save.hp = g.save.maxHp; p.capOff = 0; g.loadZone(g.save.zone, g.save.spawn); g.ui.boss = null;
-      yield* tween(g, 0.6, (k) => { g.r.fade = 1 - k; });
+      const cam = g.cam, ir = g.r.iris, env = g.r.env, g0 = env.grade.slice(), T0 = () => [p.x, p.y + 0.45, p.z], leaf = !!g.save.flags.leaf;
+      const a0 = Math.atan2(cam.eye[0] - p.x, cam.eye[2] - p.z), eye = (a, r, h) => fit(g, [p.x + Math.sin(a) * r, p.y + h, p.z + Math.cos(a) * r], T0());
+      const e0 = cam.eye.slice(), t0 = cam.target.slice(); cam.cine = { e: e0.slice(), t: t0.slice() }; g.ui.barsT = 1; g.ui.hudT = 0;
+      // 1 · el golpe: todo se para, destello y crujido
+      g.audio.play(null, 0.15); g.hitstop(0.2); g.sfx('crack'); g.sfx('crash'); g.input.rumble(1, 500); g.r.fadeC = [1, 0.96, 0.86]; g.r.fade = 0.7; cam.shake = 0.5; g.timeScale = 0.25;
+      g.fx.burst('spark', p.x, p.y + 0.6, p.z, 22, { speed: 6, up: 3, col: [[1, 0.9, 0.5], [1, 1, 1]], size: 0.22, life: 0.5, grav: 5 }); g.ring(p.x, p.y + 0.1, p.z, 6, [1, 0.9, 0.6]);
+      // 2 · el sombrero sale volando y la hoja se le escapa de la mano
+      p.dropBlade = true; if (leaf) g.fx.add('leaf', { x: p.x, y: p.y + 0.9, z: p.z, vx: Math.sin(a0 + 1.6) * 1.6, vy: 3.2, vz: Math.cos(a0 + 1.6) * 1.6, grav: 2.2, drag: 1.2, size: 0.55, life: 4.5, r: 1, g: 0.62, b: 0.18, spin: 3.5 });
+      g.sfx('hop'); const af = p.yaw - 0.35, e1 = eye(af, 3.2, 0.85);
+      yield* tween(g, 1.0, (k, l) => {
+        g.r.fade = 0.7 * Math.max(0, 1 - l * 3); g.timeScale = lerp(0.25, 1, l * l); p.capOff = Math.min(0.999, 1 - Math.pow(1 - l, 2));
+        const c = cam.cine, t1 = T0(); for (let i = 0; i < 3; i++) { c.e[i] = lerp(e0[i], e1[i], k); c.t[i] = lerp(t0[i], t1[i], k); }
+      });
+      g.timeScale = 1; p.capOff = 1; g.fx.burst('soft', p.x, p.y + 2.6, p.z, 6, { speed: 1.2, up: 0.5, col: [0.9, 0.85, 0.7], size: 0.2, life: 0.5, grav: 0 });
+      // 3 · se vacía: pierde el color y suena a hueco
+      g.sfx('hollow'); g.sfx('rattle'); g.audio.jingle(JINGLES.down);
+      for (let k = 0; k < 14; k++) g.fx.add('spark', { x: p.x + (Math.random() - 0.5) * 0.5, y: p.y + 0.3, z: p.z + (Math.random() - 0.5) * 0.5, vx: (Math.random() - 0.5) * 0.6, vy: 0.8 + Math.random() * 1.2, vz: (Math.random() - 0.5) * 0.6, size: 0.12 + Math.random() * 0.1, life: 1.6 + Math.random(), r: 1, g: 0.8, b: 0.4, fadeIn: 0.2 });
+      const ea = af; let t = 0, jay = null;
+      while (t < 3.4) {
+        t += g.rawDt; const k = clamp(t / 1.4, 0, 1); p.hollow = smooth(0, 1, k); env.grade = [lerp(g0[0], 0.74, k), lerp(g0[1], 0.8, k), lerp(g0[2], 0.86, k)]; env.vig = 0.5 + 0.4 * k;
+        const e = eye(ea - t * 0.07, 3.2 - t * 0.2, 0.85 + t * 0.12), c = cam.cine, tt = T0(); for (let i = 0; i < 3; i++) { c.e[i] = e[i]; c.t[i] = tt[i]; }
+        // 4 · la sombra del arrendajo: mira, escucha y pasa de largo
+        if (t > 1.0 && !jay) { jay = g.spawn(new Jay(p.x - 34, p.y + 26, p.z + 3)); jay.yaw = PI / 2; jay.sc = 3.4; jay.shadowY = p.y; g.sfx('jay'); g.sfx('wind'); g.ui.banner = { title: 'Suena a hueco', sub: '… todavía no', t: 0, d: 3 }; }
+        if (jay) jay.x = p.x - 34 + (t - 1.0) * 30;
+        yield;
+      }
+      // 5 · el iris se cierra sobre la cáscara
+      const aim = () => { const q = g.ui.project(g, p.x, p.y + 0.4, p.z); ir[0] = q ? clamp(q[0] / g.ui.W, 0.15, 0.85) : 0.5; ir[1] = q ? clamp(1 - q[1] / g.ui.H, 0.2, 0.8) : 0.5; };
+      g.sfx('roll'); yield* tween(g, 0.7, (k, l) => { aim(); ir[2] = lerp(1.9, 0, 1 - Math.pow(1 - l, 2.4)); ir[3] = 0.4 * l; }); ir[2] = 0; yield 0.5;
+      // 6 · y despierta donde entró: todavía no
+      g.save.hp = g.save.maxHp; g.loadZone(g.save.zone, g.save.spawn); g.audio.play(SONGS[g.world.def.song], 1.2);
+      p.frozen = true; p.hollow = 0; p.dropBlade = false; p.capOff = 1; p.pose = 'wake'; p.poseT = 0; g.ui.barsT = 0.6; ir[3] = 0;
+      const ya = p.yaw, w1 = [p.x + Math.sin(ya + 0.5) * 3.1, p.y + 1.1, p.z + Math.cos(ya + 0.5) * 3.1]; cam.cine = { e: fit(g, w1, [p.x, p.y + 0.5, p.z]), t: [p.x, p.y + 0.5, p.z] };
+      yield; yield; aim(); g.sfx('hop'); yield* tween(g, 0.7, (k, l) => { aim(); ir[2] = lerp(0, 2.1, l * l); }); ir[2] = 9;
+      yield* tween(g, 0.9, (k, l) => { p.poseT = l; }); p.pose = 'look'; p.capOff = 0.999; yield 0.15;
+      yield* tween(g, 0.3, (k, l) => { p.capOff = 0.999 * (1 - l * l); }); p.capOff = 0; p.capHit = 1; p.rig.sq.v -= 6; g.sfx('bonk'); g.sfx('land'); cam.shake = 0.12; g.input.rumble(0.4, 90);
+      g.fx.burst('soft', p.x, p.y + 0.9, p.z, 6, { speed: 1.6, up: 0.4, col: [0.9, 0.85, 0.7], size: 0.14, life: 0.4, grav: 0 }); p.pose = 'surprise'; p.poseAt = g.time; yield 0.6;
+      p.pose = null; cam.cine = null; cam.snap(p, g.world.def.cam); g.ui.barsT = 0; g.ui.hudT = 1; p.frozen = false;
     })(this));
   }
   saveGame() { if (this.epilogue) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); this.stored = JSON.parse(JSON.stringify(this.save)); } catch { /* sin almacenamiento */ } }

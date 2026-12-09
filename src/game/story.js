@@ -84,7 +84,7 @@ function clearK(g, t, e) {
   }
   return 1;
 }
-function fit(g, e, t) { const k = clearK(g, t, e); return k >= 1 ? e : [t[0] + (e[0] - t[0]) * k, t[1] + (e[1] - t[1]) * k + (1 - k) * 0.5, t[2] + (e[2] - t[2]) * k]; }
+export function fit(g, e, t) { const k = clearK(g, t, e); return k >= 1 ? e : [t[0] + (e[0] - t[0]) * k, t[1] + (e[1] - t[1]) * k + (1 - k) * 0.5, t[2] + (e[2] - t[2]) * k]; }
 // De varios ojos posibles, el primero que esté despejado; si ninguno, el que más aire tenga.
 function bestEye(g, t, list) { let b = list[0], bk = -1; for (const e of list) { const k = clearK(g, t, e) * Math.hypot(e[0] - t[0], e[2] - t[2]); if (clearK(g, t, e) >= 1) return e; if (k > bk) { bk = k; b = e; } } return fit(g, b, t); }
 const cine = (g, e, t) => { g.cam.cine = { e: fit(g, e, t), t: t.slice() }; };

@@ -117,7 +117,7 @@ void main(){
   if (uIris.z < 3.0) {
     vec2 u = (floor(vUV / uPx) + 0.5) * uPx, p = (u - uIris.xy) * vec2(uAsp, 1.0) / max(uIris.z, 0.0001);
     float cs = cos(uIris.w), sn = sin(uIris.w); p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
-    float d = acorn(p) * uIris.z;                       // en alturas de pantalla
+    float d = uIris.z < 0.004 ? 1.0 : acorn(p) * uIris.z;                       // en alturas de pantalla
     vec3 dark = vec3(0.035, 0.045, 0.025);
     // tres filetes: luz, corteza y sombra, como el canto de una tabla
     vec3 rim = d < 0.006 ? vec3(1.0, 0.86, 0.5) : d < 0.02 ? vec3(0.62, 0.36, 0.13) : d < 0.028 ? vec3(0.2, 0.11, 0.05) : dark;

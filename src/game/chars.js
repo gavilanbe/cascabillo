@@ -129,7 +129,7 @@ export class HeroRig {
   }
   draw(p, g) {
     const dt = Math.min(g.dt || 0, 0.05), T = g.time, st = p.state, H = g.G.hero, m = g.mats, r = g.r;
-    const grounded = p.onGround && !p.swim, leaf = !!g.save.flags.leaf && !p.noBlade;
+    const grounded = p.onGround && !p.swim, leaf = !!g.save.flags.leaf && !p.noBlade && !p.dropBlade;
     // --- lo que el cuerpo hereda del movimiento
     const sny = Math.sin(p.yaw), csy = Math.cos(p.yaw);
     let fAcc = 0, yawRate = 0;
@@ -266,7 +266,7 @@ export class HeroRig {
     const dTw = dt > 0 ? clamp(angDiff(this.ptw, twist) / dt, -30, 30) : 0; this.ptw = twist;
     const cP = this.capP.step(-this.accL * 1.3 - (lean - 0.2 * sp) * 0.25, dt), cR = this.capR.step(-bank * 1.1, dt), cB = this.capB.step(clamp(-p.vy * 0.012, -0.07, 0.09) + 0.03 * sp * Math.cos(2 * ph), dt), cT = this.capT.step(-dTw * 0.03, dt);
     const vis = !(p.inv > 0 && st !== 'hurt' && st !== 'dead' && Math.floor(T * 22) % 2 === 0);
-    const ov = p.flash > 0 ? { flash: [1, 0.3, 0.2], flashA: p.flash * 0.7 } : (p.wet > 0.05 ? { tint: [1 - 0.18 * p.wet, 1 - 0.14 * p.wet, 1 - 0.1 * p.wet, 1] } : null);
+    const ov = p.flash > 0 ? { flash: [1, 0.3, 0.2], flashA: p.flash * 0.7 } : (p.hollow > 0.01 ? { tint: [1 - 0.38 * p.hollow, 1 - 0.4 * p.hollow, 1 - 0.4 * p.hollow, 1] } : p.wet > 0.05 ? { tint: [1 - 0.18 * p.wet, 1 - 0.14 * p.wet, 1 - 0.1 * p.wet, 1] } : null);
     const D = (mesh, mat, M) => { if (vis) r.draw(mesh, mat, M, ov); }, DB = (mesh, mat, L) => D(mesh, mat, M4.mul(W, L)), DR = (mesh, mat, L) => D(mesh, mat, M4.mul(Rw, L));
 
     DB(H.body, m.acorn, M4.ident()); DB(H.face, m.plain, M4.ident()); DB(H.scarf, m.plainLit, M4.ident());
