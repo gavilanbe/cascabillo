@@ -218,7 +218,7 @@ export class Game {
   // Título: la casa presenta, se monta el logo y la cámara va pasando por tres planos del Claro.
   toTitle() {
     this.state = 'title'; this.save = newSave(); this.save.flags.leaf = 1; this.loadZone('claro', 'start'); const p = this.player; p.hidden = false; p.frozen = true; p.place(24, 31.5, PI, this);
-    this.ui.titleA = 1; this.ui.hudT = 0; this.ui.hud = 0; this.ui.barsT = 0; this.ui.menu = null; this.ui.black = 0; this.r.fade = 0; this.audio.play(SONGS.final); this.titleAng = 0.4;
+    this.ui.titleA = 1; this.ui.hudT = 0; this.ui.hud = 0; this.ui.barsT = 0; this.ui.menu = null; this.ui.black = 0; this.r.fade = 0; this.audio.play(SONGS.tema); this.titleAng = 0.4;
     this.ui.titleT = this.booted ? 2.6 : 0; this.booted = true; this.shotT = 0; this.shotN = 0; this.ui.logoUp = 0;
   }
   startGame(cont) {

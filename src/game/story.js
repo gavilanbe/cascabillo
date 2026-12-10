@@ -109,7 +109,7 @@ export class Story {
     const acorn = (k, o) => g.spawn(new Actor(Object.assign({ x: spots[k][0], z: spots[k][1], gy: W().hAt(spots[k][0], spots[k][1]), yaw: k * 1.7, sc: 0.86 + (k % 3) * 0.07, fn: acornDraw }, o)));
     let leaves = true; g.run((function* () { while (leaves && st.proOn) { if (Math.random() < 0.5) g.fx.add('leaf', { x: 10 + Math.random() * 28, y: 9 + Math.random() * 4, z: 22 + Math.random() * 18, vx: 0.6 + Math.random(), vy: -1.2, vz: (Math.random() - 0.5), grav: 0.5, drag: 0.4, size: 0.13 + Math.random() * 0.08, life: 6, r: 0.92, g: 0.5 + Math.random() * 0.2, b: 0.16, spin: 3 }); yield; } })());
     // I · cada otoño
-    g.audio.play(SONGS.final, 0.8); cine(g, [24, 2.0, 21.5], [24, 11.5, 38.4]); yield 0.4;
+    g.audio.play(SONGS.cuento, 0.8); cine(g, [24, 2.0, 21.5], [24, 11.5, 38.4]); yield 0.4;
     for (let k = 0; k < spots.length; k++) acs[k] = acorn(k, { y: 14 + k * 0.6, vy: 0, wait: 2.1 + k * 0.42, land: 0, tick(g2, dt, a) {
       if (a.held || a.done) return; if (a.wait > 0) { a.wait -= dt; return; }
       if (a.land < 3) { a.vy -= 26 * dt; a.y += a.vy * dt; a.rx += dt * 6; if (a.y < a.gy) { a.y = a.gy; a.vy = -a.vy * 0.36; a.land++; a.sq = 1; if (a.land === 1) { g2.sfx('hop'); g2.fx.burst('soft', a.x, a.gy + 0.1, a.z, 5, { speed: 1.6, up: 0.6, col: [0.8, 0.76, 0.6], size: 0.2, life: 0.4, grav: 0 }); } } }
@@ -378,7 +378,7 @@ export class Story {
         g.ui.barsT = 0.55; const back = { e: cam.eye.slice(), t: cam.target.slice() }; let dx = p.x - h.x, dz = p.z - h.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
         yield* cineTo(g, [h.x - dx * 1.3 - dz * 2.9, h.y + 1.05, h.z - dz * 1.3 + dx * 2.9], [(h.x + p.x) / 2, h.y + 0.25, (h.z + p.z) / 2], 0.6);
         yield* say(g, null, '', 'Suena a ~hueco~.');
-        f['h_' + h.hid] = 1; f.husks = Object.keys(SIS).filter((q) => f['h_' + q]).length; g.ui.banner = { title: S[0], sub: `Hermana · ${f.husks} de ${SISTERS}`, t: 0, d: 3.4 }; g.audio.jingle(JINGLES.small); yield 0.7;
+        f['h_' + h.hid] = 1; f.husks = Object.keys(SIS).filter((q) => f['h_' + q]).length; g.ui.banner = { title: S[0], sub: `Hermana · ${f.husks} de ${SISTERS}`, t: 0, d: 3.4 }; g.audio.sting(JINGLES.sister); yield 0.7;
         yield* say(g, null, '', S[1]);
         if (f.husks === SISTERS) yield* say(g, null, '', 'Doce.| Ya están *todas contadas*.');
         yield* cineTo(g, back.e, back.t, 0.4); cam.cine = null; g.ui.barsT = 0; g.saveGame();
@@ -389,6 +389,7 @@ export class Story {
   // La Marcescente habla poco y a destiempo: plano corto de la bellota mirándose la hoja.
   *leafSays(g, lines) {
     const p = g.player, cam = g.cam; if (window.__botSkip || !g.save.flags.leaf) return; while (p.frozen || p.busy || cam.cine || p.state !== 'idle' || !p.onGround) yield;   // nunca corta un tajo, un salto ni una bola
+    g.audio.sting(JINGLES.leafSays);
     p.frozen = true; p.lock = null; g.ui.barsT = 0.55; const back = { e: cam.eye.slice(), t: cam.target.slice() }, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
     p.pose = 'think'; p.poseAt = g.time; yield* cineTo(g, [p.x + fx * 2.7 + fz * 1.5, p.y + 1.2, p.z + fz * 2.7 - fx * 1.5], [p.x, p.y + 0.42, p.z], 0.5);
     for (const [t, react] of lines) { if (react) { p.pose = react; p.poseAt = g.time; } yield* say(g, { x: p.x, y: p.y, z: p.z, hy: 1.55 }, 'La Marcescente', t, LEAF); }
@@ -437,7 +438,7 @@ export class Story {
     p.holdItem = ITEM[kind] || null; p.holdK = 0; p.pose = 'get'; p.rig.sq.v += 6; g.sfx('shine'); g.r.fadeC = [1, 0.97, 0.85]; g.r.fade = 0.55;
     const gy = p.y + (kind === 'leaf' ? 1.78 : 1.85), ox = kind === 'leaf' ? 0.44 : 0; g.itemGlow = { x: p.x + ox * Math.cos(yaw) - fx * 0.25, y: gy, z: p.z - ox * Math.sin(yaw) - fz * 0.25, k: 0 };
     g.fx.burst('spark', p.x, gy, p.z, 24, { speed: 4.5, up: 1.5, col: [[1, 0.9, 0.5], [1, 1, 0.85]], size: 0.3, life: 0.6, grav: 1.5, drag: 3 }); g.ring(p.x, p.y + 0.06, p.z, 5, [1, 0.85, 0.4]);
-    const len = g.audio.jingle(kind === 'heart' ? JINGLES.heart : JINGLES.item) || 2.5; ui.banner = { kind: 'item', title, sub, t: 0, d: len + 0.5 };
+    const len = g.audio.jingle(kind === 'heart' ? JINGLES.heart : kind === 'leaf' ? JINGLES.leaf : JINGLES.item) || 2.5; ui.banner = { kind: 'item', title, sub, t: 0, d: len + 0.5 };
     const dur = len + 0.2, c = cam.cine, e0 = c.e.slice(), e1 = fit(g, [p.x + fx * 2.7, p.y + 0.8, p.z + fz * 2.7], [p.x, p.y + 0.95, p.z]); let t = 0;
     while (t < dur) {
       t += g.rawDt; const k = smooth(0, 1, clamp(t / dur, 0, 1)); g.r.fade = 0.55 * Math.max(0, 1 - t / 0.35);
@@ -527,7 +528,7 @@ export class Story {
     aside('madriguera', 'lfMad', [['Aquí abajo no llega el otoño.', 'look'], ['Huele a algo que lleva mucho ~dando vueltas~.', 'think']]);
     if (id === 'madriguera' && this.big && !this.big.dead && this.big.st === 'sleep' && !this.bigIntro && p.z < 27) { this.bigIntro = true; g.run(this.bigStart(g)); }
     if (id === 'arroyo' && !f.jayShadow && p.z < 33) {
-      f.jayShadow = 1; const j = new Jay(70, 30, p.z - 2); j.yaw = -PI / 2; j.sc = 3.4; g.spawn(j); g.sfx('jay'); g.sfx('wind');
+      f.jayShadow = 1; const j = new Jay(70, 30, p.z - 2); j.yaw = -PI / 2; j.sc = 3.4; g.spawn(j); g.sfx('jay'); g.sfx('wind'); g.audio.sting(JINGLES.jayCall);
       g.run((function* (st) { yield* tween(g, 3.4, (k, l) => { j.x = lerp(70, -20, l); j.y = 30 + Math.sin(l * PI) * -6; }); j.dead = true; yield* st.leafSays(g, [['¿Lo has visto?| Sigue viniendo.| Mira, escucha… y se va.', 'look'], ['No entierra lo que suena a hueco.| Tú *no suenas*.| Todavía.', 'think']]); })(this));
     }
     if (id === 'tocon' && f.leaf && !p.frozen && !g.cam.cine && !p.busy) {
