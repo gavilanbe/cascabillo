@@ -5,6 +5,7 @@ import { MB, shade } from '../engine/mesh.js';
 import { sph, tube } from './models.js';
 import { Bell, Npc } from './entities.js';
 import { CELL } from './world.js';
+import { pine as drawPine } from './items.js';
 
 const PI = Math.PI;
 export const kit = (g, key, fn) => { const c = g.G.x2 || (g.G.x2 = {}); return c[key] || (c[key] = fn().build(g.r)); };
@@ -308,7 +309,7 @@ export class Pine {
     this.dead = true; f['pin_' + this.id] = 1; f.pines = (f.pines || 0) + 1; g.sfx('shine'); g.sfx('dew'); g.ui.banner = { title: 'Piñón dorado', sub: `${f.pines} de ${PINES}`, t: 0, d: 2.2 }; g.input.rumble(0.3, 80);
     g.fx.burst('spark', this.x, this.y, this.z, 18, { speed: 3.5, up: 3, col: [[1, 0.86, 0.4], [1, 1, 0.85]], size: 0.22, life: 0.6, grav: 4 }); g.ring(this.x, p.y + 0.06, this.z, 3, [1, 0.85, 0.4]); g.saveGame();
   }
-  draw(g) { g.r.draw(kit(g, 'pine', pineMesh), g.mats.plain, M4.trs(this.x, this.y + Math.sin(this.t * 2.2) * 0.12, this.z, this.t * 1.8, 0, 0.25, 1.15)); g.shadow(this.x, this.z, 0.5); }
+  draw(g) { const t = this.t; drawPine(g, M4.trs(this.x, this.y + Math.sin(t * 2.2) * 0.12, this.z, t * 1.8, Math.sin(t * 1.3) * 0.18, 0.3, 1.25)); g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, g.world.hAt(this.x, this.z) + 0.06, this.z, t, 0, 0, 0.75 + Math.sin(t * 3) * 0.06), { tint: [1, 0.85, 0.4, 0.5] }); g.shadow(this.x, this.z, 0.4); }
 }
 
 // ---------------------------------------------------------------- candado de resina y su llave

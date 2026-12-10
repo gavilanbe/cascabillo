@@ -6,6 +6,7 @@ import { JINGLES, SONGS } from './music.js';
 import { ZONES } from './zones.js';
 import { ICONS, PINES } from './things.js';
 
+import { sap as drawSap, amber as drawAmber } from './items.js';
 const PI = Math.PI;
 // Figurantes de las escenas: una malla con su pequeña vida, sin choques ni trato.
 class Actor { constructor(o) { Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, rx: 0, rz: 0, sc: 1, tint: null }, o); } update(g, dt) { if (this.tick) this.tick(g, dt, this); } draw(g) { if (!(this.wait > 0)) this.fn(g, this); } }
@@ -76,8 +77,8 @@ function* fade(g, to, dur, col = [0, 0, 0]) { const from = g.r.fade; g.r.fadeC =
 const oback = (t) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
 const ITEM = {
   ball: (gg, m) => ICONS.ball(gg, m), gust: (gg, m) => ICONS.gust(gg, m), glide: (gg, m) => ICONS.glide(gg, m), key: (gg, m) => ICONS.key(gg, m),
-  amber: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m, { tint: [1.5, 0.95, 0.35, 1] }),
-  heart: (gg, m) => gg.r.draw(gg.G.drop.heart, gg.mats.gold, m),
+  amber: (gg, m) => drawAmber(gg, m),
+  heart: (gg, m) => drawSap(gg, m),
   samara: (gg, m) => { gg.r.draw(gg.G.samara.seed, gg.mats.twig, m); gg.r.draw(gg.G.samara.wing, gg.mats.plain, m); },
 };
 // Ninguna cámara de escena se mete en una pared: se mira cuánto tramo hay despejado entre lo que

@@ -4,6 +4,7 @@ import { MB } from '../engine/mesh.js';
 import { material } from '../engine/gl.js';
 import { tube } from './models.js';
 import { pineKit, keyKit } from './things.js';
+import { ITEMS } from './items.js';
 
 const UI_FONT = '"Avenir Next", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 const TITLE_FONT = '"Cochin", "Baskerville", "Palatino", Georgia, serif';
@@ -207,14 +208,15 @@ export class UI {
     this.put(m.rim, this.g.mats.hudBark, cx, cy, z, o); this.put(m.face, this.g.mats.hudRings, cx, cy, z, o);
   }
   // Los objetos de verdad, girando despacio: la gota de savia, la de rocío, la hoja, la sámara, la bellota.
+  // Un objeto del juego en la interfaz: las mismas piezas que en el mundo, por la pasada de interfaz.
+  item(kind, cx, cy, S, z = 0, o = {}) {
+    const px = o.px ?? cx, py = o.py ?? cy; let M = M4.mul(M4.trs(px, this.H - py, z, 0, 0, o.rz || 0, S, S, S), M4.trs((cx - px) / S + (o.ox || 0), (py - cy) / S + (o.oy || 0), 0, o.lry || 0, o.lrx || 0, o.lrz || 0));
+    if (this.grp) M = M4.mul(this.grp.m, M); ITEMS[kind](this.g, M, o, (mesh, mat, m2, ov) => this.g.r.hud(mesh, mat, m2, ov));
+  }
   drop3(cx, cy, R, kind, frac, z, o = {}) {
-    const G = this.g.G, m = this.g.mats, T = this.g.time;
-    if (kind === 'dew') return this.put(G.drop.dew, m.dew, cx, cy, z, Object.assign({ lry: T * 1.6, tint: [0.95, 1.3, 1.35, 1] }, o, { sc: R / 0.17 * (o.sc ?? 1) }));
-    const k = R / 0.23 * (o.sc ?? 1), spin = T * 1.1 + cx * 0.02;
-    const amber = [1.25, 0.74, 0.26, 1];
-    if (frac >= 1) return this.put(G.drop.heart, m.gold, cx, cy, z, Object.assign({}, o, { sc: k, lry: spin, tint: amber }));
-    this.put(G.drop.heart, m.plainLit, cx, cy, z, Object.assign({}, o, { sc: k, lry: spin, tint: [0.22, 0.14, 0.08, 1] }));
-    if (frac > 0) this.put(G.drop.heart, m.gold, cx, cy + R * 0.16, z + R * 1.2, Object.assign({}, o, { sc: k * 0.6, lry: spin, tint: amber }));
+    const T = this.g.time;
+    if (kind === 'dew') return this.item('dew', cx, cy, R / 0.165 * (o.sc ?? 1), z, Object.assign({ lry: T * 1.6 }, o));
+    this.item('sap', cx, cy, R / 0.25 * (o.sc ?? 1), z, Object.assign({}, o, { lry: T * 1.1 + cx * 0.02, fill: frac >= 1 ? 1 : frac > 0 ? 0.5 : 0, oy: (o.oy || 0) - 0.02 }));
   }
   blade3(cx, cy, L, rz, z, o = {}) { const G = this.g.G.hero, m = this.g.mats, q = Object.assign({ sc: L / 1.3, rz, oy: -0.52, lry: Math.sin(this.g.time * 1.4 + cx) * 0.45 }, o); this.put(G.blade, m.blade, cx, cy, z, q); this.put(G.hilt, m.plainLit, cx, cy, z, q); }
   samara3(cx, cy, S, z, o = {}) { const G = this.g.G.samara, m = this.g.mats, q = Object.assign({ sc: S / 0.82, rx: 1.05, lry: this.g.time * 0.9, ox: 0, oy: 0 }, o); this.put(G.seed, m.twig, cx, cy, z, q); this.put(G.wing, m.plain, cx, cy, z, q); }
@@ -429,9 +431,9 @@ export class UI {
         else {
           const f = sv.flags || {}; this.fat(f.done ? 'Fin · ' + NAMES[sv.zone] : NAMES[sv.zone] || '', x0 + 74 * s, yy + 1 * s, sel ? 24 : 22, { base: 'middle', a: al });
           let x = x0 + pw - 22 * s; const stat = (txt, icon) => { c.font = `${Math.round(19 * s)}px ${FAT}`; this.fat(txt, x, yy + 2 * s, 19, { align: 'right', base: 'middle', a: al }); x -= c.measureText(txt).width + 22 * s; icon(x + 4 * s); x -= 30 * s; };
-          stat(`${f.pines || 0}/20`, (ix) => this.acorn3(ix, yy, 20 * s, 40, false, { tint: [1.5, 1.1, 0.3, 1] }));
+          stat(`${f.pines || 0}/20`, (ix) => this.item('pine', ix, yy, 34 * s, 40, { lry: T * 1.3, rz: 0.3 }));
           stat(`${f.husks || 0}/12`, (ix) => this.acorn3(ix, yy, 20 * s, 40, true));
-          stat(`${f.ambers || 0}/3`, (ix) => this.put(g.G.drop.heart, g.mats.gold, ix, yy, 40, { sc: 62 * s, lry: T * 1.1, tint: [1.5, 0.85, 0.2, 1] }));
+          stat(`${f.ambers || 0}/3`, (ix) => this.item('amber', ix, yy - 1 * s, 30 * s, 40, { lry: T * 1.1, still: true }));
           stat(String((sv.maxHp || 6) / 2), (ix) => this.drop3(ix, yy, 11 * s, 'heart', 1, 40));
         }
         if (sel && !del) { const o = pw / 2 + 26 * s + Math.sin(T * 4) * 3 * s; this.blade3(W / 2 - o - 8 * s, yy, 60 * s, -1.57, 40); this.blade3(W / 2 + o + 8 * s, yy, 60 * s, 1.57, 40); }
@@ -461,7 +463,7 @@ export class UI {
     this.sapTwig(lx + 12 * s, by + 86 * s, sv.maxHp / 2, sv.hp, T, { r: 15, z: Z + 30 });
     let y = by + 212 * s; this.drop3(lx + 14 * s, y, 16 * s, 'dew', 1, Z + 50); this.fat(String(sv.dew), lx + 42 * s, y + 3 * s, 30, { base: 'middle' });
     if (f.husks) { this.acorn3(lx + 172 * s, y, 30 * s, Z + 50, true); this.fat(`${f.husks}/12`, lx + 198 * s, y + 3 * s, 30, { base: 'middle' }); }
-    if (f.pines) { this.put(pineKit(this.g), this.g.mats.plain, lx + 176 * s, y - 58 * s, Z + 50, { sc: 30 * s / 0.42, lry: this.g.time * 1.5, rz: 0.25 }); this.fat(`${f.pines}/20`, lx + 198 * s, y - 55 * s, 30, { base: 'middle' }); }
+    if (f.pines) { this.item('pine', lx + 176 * s, y - 58 * s, 46 * s, Z + 50, { lry: this.g.time * 1.5, rz: 0.25 }); this.fat(`${f.pines}/20`, lx + 198 * s, y - 55 * s, 30, { base: 'middle' }); }
     y = by + 316 * s; const R = 46 * s;
     this.slice(lx + R, y, R, Z + 26, f.leaf ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.leaf) { this.blade3(lx + R, y, R * 1.55, -0.6, Z + 70); ink('La Marcescente', lx + R, y + R + 24 * s, 18, { it: true }); }
     this.slice(lx + R * 3 + 44 * s, y, R, Z + 26, f.samara ? {} : { tint: [0.7, 0.68, 0.64, 1] }); if (f.samara) { this.samara3(lx + R * 3 + 44 * s, y, R * 1.1, Z + 70); ink('Sámara', lx + R * 3 + 44 * s, y + R + 24 * s, 18, { it: true }); }

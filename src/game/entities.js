@@ -2,6 +2,7 @@
 import { M4, TAU, clamp, lerp, damp, angDamp, smooth } from '../engine/math.js';
 import { drawSnail, drawShroom, Spring } from './chars.js';
 import { MB } from '../engine/mesh.js';
+import { sap, dew } from './items.js';
 import { sph, tube } from './models.js';
 
 const PI = Math.PI;
@@ -61,8 +62,8 @@ export class Pickup {
   draw(g) {
     if (this.t > 11 && !this.keep && Math.floor(g.time * 12) % 2) return;
     const big = this.type === 'dew5', s = big ? 1.5 : 1, bob = Math.sin(g.time * 3 + this.x) * 0.06;
-    if (this.type === 'heart') g.r.draw(g.G.drop.heart, g.mats.gold, M4.trs(this.x, this.y + bob, this.z, g.time * 2.2, 0, 0, 0.75));
-    else g.r.draw(g.G.drop.dew, g.mats.dew, M4.trs(this.x, this.y + bob, this.z, g.time * 2.6, 0, 0, s), big ? { tint: [0.6, 0.85, 1.2, 1] } : null);
+    if (this.type === 'heart') sap(g, M4.trs(this.x, this.y + bob, this.z, g.time * 2.2, 0, Math.sin(g.time * 3 + this.z) * 0.12, 0.8));
+    else dew(g, M4.trs(this.x, this.y + bob + 0.04, this.z, g.time * 2.6, 0, 0, big ? 1.25 : 1), { big });
     g.shadow(this.x, this.z, 0.2);
   }
 }
@@ -262,7 +263,7 @@ export class HeartContainer {
     if (Math.random() < dt * 10) g.fx.add('spark', { x: this.x + (Math.random() - 0.5) * 0.8, y: this.y + (Math.random() - 0.5) * 0.8, z: this.z + (Math.random() - 0.5) * 0.8, vy: 0.5, size: 0.14, life: 0.8, r: 1, g: 0.8, b: 0.3, fadeIn: 0.3 });
     if (this.t > 1.2 && !p.busy && Math.hypot(p.x - this.x, p.z - this.z) < 0.9) { this.dead = true; g.story.getHeart(g); }
   }
-  draw(g) { g.r.draw(g.G.drop.heart, g.mats.gold, M4.trs(this.x, this.y + Math.sin(g.time * 2.4) * 0.08, this.z, g.time * 1.6, 0, 0, 1.5)); g.shadow(this.x, this.z, 0.5); }
+  draw(g) { const T = g.time; sap(g, M4.trs(this.x, this.y + Math.sin(T * 2.4) * 0.08, this.z, T * 1.6, 0, Math.sin(T * 1.9) * 0.1, 1.6)); g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x, this.ground - 0.84, this.z, 0, 0, 0, 1.5 + Math.sin(T * 2) * 0.12), { tint: [1, 0.55, 0.3, 0.4] }); g.shadow(this.x, this.z, 0.5); }
 }
 
 // El arrendajo: actor de la escena final (y la sombra que cruza el arroyo).
