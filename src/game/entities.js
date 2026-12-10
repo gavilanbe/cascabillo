@@ -3,6 +3,7 @@ import { M4, TAU, clamp, lerp, damp, angDamp, smooth } from '../engine/math.js';
 import { drawSnail, drawShroom, Spring } from './chars.js';
 import { MB } from '../engine/mesh.js';
 import { sap, dew } from './items.js';
+import { drawBird, BirdLife } from './birds.js';
 import { sph, tube } from './models.js';
 
 const PI = Math.PI;
@@ -268,14 +269,11 @@ export class HeartContainer {
 
 // El arrendajo: actor de la escena final (y la sombra que cruza el arroyo).
 export class Jay {
-  constructor(x, y, z) { Object.assign(this, { x, y, z, yaw: 0, pitch: 0, flap: 0, flapAmp: 1, sc: 3.4, head: 0, perch: 0 }); }
-  update(g, dt) { this.flap += dt * (this.perch > 0.5 ? 0 : 9); }
+  constructor(x, y, z) { Object.assign(this, { x, y, z, yaw: 0, pitch: 0, flap: 0, flapAmp: 1, sc: 3.4, head: 0, perch: 0, life: new BirdLife(), beak: 0 }); }
+  update(g, dt) { const fly = 1 - this.perch; this.flap += dt * (9 + 3 * fly) * (fly > 0.05 ? 1 : 0); this.life.step(dt, this.perch > 0.5 ? 1 : 0.25); this.beak = Math.max(0, this.beak - dt * 3); }
   draw(g) {
-    const J = g.G.jay, m = g.mats, b = M4.trs(this.x, this.y, this.z, this.yaw, this.pitch, 0, this.sc), fold0 = this.perch;
-    g.r.draw(J.body, m.feather, b); g.r.draw(J.dark, m.plainLit, b); g.r.draw(J.pale, m.plainLit, b);
-    g.r.draw(J.tail, m.plainLit, M4.mul(b, M4.trs(0, 0.84, -0.66, 0, 0.5 - fold0 * 0.25, 0)));
-    const fold = this.perch, a = Math.sin(this.flap) * 0.9 * this.flapAmp * (1 - fold);
-    for (const s of [-1, 1]) g.r.draw(J.wing, m.jayWing, M4.mul(b, M4.trs(s * 0.44, 1.42, 0.1, s * fold * 1.3, fold * 0.55, s * (a - fold * 0.25), s, 1, 1)));
+    const fly = clamp(1 - this.perch, 0, 1), L = this.life, glide = fly > 0.9 && this.flapAmp < 0.35;
+    drawBird(g, 'jay', M4.trs(this.x, this.y, this.z, this.yaw, this.pitch, 0, this.sc), { fly, flap: this.flap, amp: this.flapAmp, look: L.look * (0.4 + 0.6 * this.perch) + this.head, tilt: L.tilt * this.perch, nod: -this.pitch * 0.6 * fly, blink: L.lid, beak: this.beak, crest: this.perch * (0.3 + 0.7 * Math.max(0, Math.sin(g.time * 0.7))), tail: glide ? 1 : fly * 0.55, tailUp: L.tailUp * this.perch });
     if (this.y < 60) g.shadow(this.x, this.z, 3.2 * (this.sc / 3.4), this.shadowY);
   }
 }

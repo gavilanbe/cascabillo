@@ -119,16 +119,16 @@ export class Story {
     yield* cineTo(g, [24, 4.0, 20.5], [24, 2.0, 32], 6.2); yield 1.2;
     // II · el arrendajo
     const ground = W().hAt(27, 29); let jay = null;
-    yield* cut(() => { cine(g, [43, 4.2, 15.5], [27.5, 5.2, 29.5]); jay = g.spawn(new Jay(2, 19, 6)); jay.shadowY = ground; });
+    yield* cut(() => { cine(g, [33.5, 3.0, 20.5], [26.5, 4.8, 27.5]); jay = g.spawn(new Jay(6, 17, 14)); jay.shadowY = ground; });
     cap('Y cada otoño, el *arrendajo* las entierra lejos, una a una.'); g.sfx('jay');
     { const A = acs[2], lx = A.x - 1.8, lz = A.z - 2.4, x0 = jay.x, y0 = jay.y, z0 = jay.z; jay.yaw = Math.atan2(lx - x0, lz - z0);
       yield* tween(g, 2.3, (k, l) => { jay.x = lerp(x0, lx, k); jay.z = lerp(z0, lz, k); jay.y = lerp(y0, ground, k * k * (3 - 2 * k)) + Math.sin(l * PI) * 1.5; jay.pitch = -0.3 * (1 - l); jay.perch = smooth(0.82, 1, l); });
       jay.y = ground; g.sfx('land'); g.cam.shake = 0.12; jay.yaw = Math.atan2(A.x - jay.x, A.z - jay.z); yield 0.7;
       yield* tween(g, 0.3, (k) => { jay.pitch = 0.7 * k; }); A.held = true; g.sfx('hollow');
-      const carry = () => { const d = 2.3 - jay.pitch * 0.5, h = 5.0 - jay.pitch * 3.4; A.x = jay.x + Math.sin(jay.yaw) * d; A.z = jay.z + Math.cos(jay.yaw) * d; A.y = jay.y + h; A.gy = ground; A.rx = 0; };
+      const carry = () => { const pt = jay.pitch + 0.5 * (1 - jay.perch), d = 2.3 - pt * 0.5, h = 4.5 - pt * 3.4; A.x = jay.x + Math.sin(jay.yaw) * d; A.z = jay.z + Math.cos(jay.yaw) * d; A.y = jay.y + h; A.gy = ground; A.rx = 0; };
       yield* tween(g, 0.35, (k) => { jay.pitch = 0.7 * (1 - k); carry(); }); let t = 0; while (t < 0.6) { t += g.dt; carry(); yield; }
       const x1 = jay.x, z1 = jay.z; g.sfx('wind'); jay.yaw = -PI / 2 - 0.2;
-      yield* tween(g, 2.4, (k, l) => { jay.perch = 1 - smooth(0, 0.18, l); jay.x = lerp(x1, -14, l * l); jay.z = lerp(z1, z1 - 6, l); jay.y = ground + 20 * l * l + Math.sin(l * PI) * 2; jay.pitch = -0.35 * smooth(0, 0.4, l); carry(); g.cam.cine.t = [lerp(27.5, 20, k), lerp(5.2, 9, k), 29.5]; });
+      yield* tween(g, 2.4, (k, l) => { jay.perch = 1 - smooth(0, 0.18, l); jay.x = lerp(x1, -14, l * l); jay.z = lerp(z1, z1 - 6, l); jay.y = ground + 20 * l * l + Math.sin(l * PI) * 2; jay.pitch = -0.35 * smooth(0, 0.4, l); carry(); g.cam.cine.t = [lerp(26.5, 19, k), lerp(4.8, 10, k), 27.5]; });
       A.dead = true; jay.dead = true; }
     // el brote
     let sp = null;

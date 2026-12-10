@@ -68,12 +68,12 @@ void main(){
     rgb = mix(rgb, uTint1 * 1.12, fr * 0.5);
     float foam = smoothstep(0.62, 0.92, ca);
     float lap = sin(vT * 1.7 + (vW.x - vW.z) * 1.1) * 0.5 + 0.5;            // la orilla respira
-    float edge = smoothstep(0.8 - lap * 0.1, 0.98, sh + (b - 0.5) * 0.28);
-    float gl = smoothstep(0.9, 0.99, a * texture(uT1, vUV * uUVs.y * 1.9 - uPan.zw * 1.4).r * 1.5) * (0.3 + fr);
+    float edge = smoothstep(0.62 - lap * 0.12, 0.9, sh + (b - 0.5) * 0.3) * smoothstep(1.0, 0.86, sh) * step(0.9, normalize(vN).y);   // solo en agua tendida: las cascadas no llevan orilla
+    float flatK = step(0.9, normalize(vN).y); fr *= flatK; float gl = flatK * smoothstep(0.9, 0.99, a * texture(uT1, vUV * uUVs.y * 1.9 - uPan.zw * 1.4).r * 1.5) * (0.3 + fr);
     rgb += foam * 0.2 + gl * 0.4;
     rgb = mix(rgb, uTint1 * 1.2 + 0.06, edge * 0.7);
     rgb *= vCol.rgb * 2.0;
-    al = clamp(uTint.a * vCol.a * (0.8 + foam * 0.5) + edge * 0.45 + gl * 0.2, 0.0, 1.0);
+    al = clamp(uTint.a * vCol.a * (0.8 + foam * 0.5) + edge * 0.12 * vCol.a + gl * 0.2, 0.0, 1.0);
   } else if (uMode == 2) {
     vec3 r = reflect(normalize(vW - uEye), normalize(vN));
     vec2 ruv = vec2(r.x * 0.5 + 0.5, 0.5 - r.y * 0.5);

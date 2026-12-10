@@ -6,6 +6,7 @@ import { sph, tube } from './models.js';
 import { Bell, Npc } from './entities.js';
 import { CELL } from './world.js';
 import { pine as drawPine } from './items.js';
+import { drawBird, BirdLife } from './birds.js';
 
 const PI = Math.PI;
 export const kit = (g, key, fn) => { const c = g.G.x2 || (g.G.x2 = {}); return c[key] || (c[key] = fn().build(g.r)); };
@@ -421,8 +422,9 @@ export class Urraca extends Npc {
     const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT; let hop = 0, lean = 0, tilt = Math.sin(T * 0.8) * 0.08, nod = talk * Math.sin(T * 14) * 0.08;
     if (e === 'tilt') tilt = 0.5 * smooth(0, 0.25, et); else if (e === 'peck') lean = Math.abs(Math.sin(clamp(et / 0.9, 0, 1) * PI * 2)) * 0.55; else if (e === 'flap') hop = Math.abs(Math.sin(et * 9)) * 0.35 * Math.exp(-et * 1.6); else if (e === 'no') tilt = Math.sin(et * 12) * 0.3 * Math.exp(-et * 1.5); else if (e === 'lean') lean = 0.22 * smooth(0, 0.3, et);
     g.r.draw(kit(g, 'urNest', urNest), m, M4.trs(this.x, this.y, this.z, 0.4, 0, 0, 1.25));
-    const M = M4.trs(this.x, this.y + 0.2 + hop, this.z, this.yaw, lean, 0, 1.5);
-    g.r.draw(kit(g, 'urBody', urBody), m, M); g.r.draw(kit(g, 'urHead', urHead), m, M4.mul(M, M4.trs(0, 0.97, 0.12, 0, nod - lean * 0.4, tilt)));
+    const L = this.life || (this.life = new BirdLife()); L.step(g.dt || 0.016, talk ? 0.3 : 1);
+    const flap = e === 'flap' ? Math.exp(-et * 1.3) : 0;
+    drawBird(g, 'magpie', M4.trs(this.x, this.y + 0.22 + hop, this.z, this.yaw, lean * 0.8, 0, 0.92), { fly: flap * 0.85, flap: et * 16, amp: 0.8, look: talk ? 0 : L.look, tilt: tilt + (talk ? 0 : L.tilt), nod: nod - lean * 0.5, blink: L.lid, beak: talk ? Math.abs(Math.sin(T * 13)) * 0.9 : 0, tail: flap, tailUp: L.tailUp + (e === 'peck' ? lean * 0.6 : 0) });
     g.shadow(this.x, this.z, 1.4);
     if (!g.save.flags.metUrraca && !this.talkT) teachMark(g, this, 'pine', 2.9);
   }
