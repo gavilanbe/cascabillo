@@ -150,7 +150,7 @@ export class Gall extends Enemy {
   update(g, dt) {
     this.base(g, dt); const p = g.player;
     if (this.stun > 0) return;
-    const active = this.pd < 12 && !p.busy && Math.abs(p.y - this.y) < 3;
+    const active = this.pd < 12 && !p.busy && Math.abs(p.y - this.y) < 3 && !(g.world.waterAt(this.x, this.z) > this.y + 0.6);   // bajo el agua, duerme
     if (active) this.yaw = angDamp(this.yaw, this.pa, 5, dt);
     this.cool -= active ? dt : 0;
     if (this.cool < 0.5 && active) this.swell = damp(this.swell, 1, 8, dt); else this.swell = damp(this.swell, 0, 10, dt);

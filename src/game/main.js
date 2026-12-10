@@ -326,7 +326,7 @@ export class Game {
   draw() {
     const r = this.r, m = this.mats, G = this.G, w = this.world, c = this.cam, T = this.time;
     r.draw(w.skyMesh, this.skyMat, M4.trs(c.eye[0], c.eye[1] * 0.2, c.eye[2], T * 0.004, 0, 0));
-    const wt = { tint: this.envTint }; for (const ms of w.meshes) { const mt = m[ms.mat]; r.draw(ms.mesh, mt, undefined, mt.mode === 0 ? wt : null); }
+    const wt = { tint: this.envTint }; for (const ms of w.meshes) { const mt = m[ms.mat]; r.draw(ms.mesh, mt, ms.mat === w.th.water && w.waterOff ? M4.trs(0, w.waterOff, 0) : undefined, mt.mode === 0 ? wt : null); }
     for (const e of this.ents) e.draw(this);
     this.player.draw(this);
     for (const ry of w.def.rays || []) r.draw(G.rays, m.rays, M4.trs(ry.x, ry.y - 0.2, ry.z, 0, 0, 0, ry.r, ry.h, ry.r));

@@ -52,6 +52,20 @@ export class World {
       return base[k] + (same ? (hash(gi, gj, 5) - 0.5) * th.bump : 0);
     };
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 4; C[k] = corner(i, j, 0, 0); C[k + 1] = corner(i, j, 1, 0); C[k + 2] = corner(i, j, 0, 1); C[k + 3] = corner(i, j, 1, 1); }
+    // Crecida: lo que queda bien por debajo del agua cuando sube la llave (islas bajas) se inunda de verdad,
+    // en vez de quedarse como un hoyo seco dentro del agua. Se propaga desde el agua, celda a celda.
+    const flood = this.flood = new Float32Array(W * H).fill(-99);
+    if (def.waterHi) {
+      const q = []; for (let k = 0; k < W * H; k++) if (water[k]) q.push(k);
+      while (q.length) {
+        const k = q.pop(), lvl = water[k] ? base[k] + WDEPTH : flood[k], i0 = k % W, j0 = (k - i0) / W;
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const i2 = i0 + a, j2 = j0 + b; if (!inb(i2, j2)) continue; const n = j2 * W + i2; if (water[n] || wall[n] || flood[n] > -50) continue;
+          const h = Math.max(C[n * 4], C[n * 4 + 1], C[n * 4 + 2], C[n * 4 + 3]); if (h < lvl - 0.01 || h > lvl + def.waterHi - 0.75) continue;
+          flood[n] = lvl; q.push(n);
+        }
+      }
+    }
     // Posición XZ de cada esquina de la rejilla (con un poco de desorden).
     const PX = new Float32Array((W + 1) * (H + 1)), PZ = new Float32Array((W + 1) * (H + 1));
     for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) {
@@ -118,6 +132,9 @@ export class World {
           WP.push([x, y, z]); WUV.push([x / 5, z / 5]); WC.push(shore ? [0.62, 0.64, 0.56, 0.5] : [0.5, 0.5, 0.5, 1]);
         }
         set(th.water).quad(WP, WUV, WC, [0, 1, 0]);
+      } else if (flood[k] > -50) {
+        const WP = [], WUV = []; for (const [ci, cj] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const [x, z] = cpos(i + ci, j + cj); WP.push([x, flood[k], z]); WUV.push([x / 5, z / 5]); }
+        set(th.water).quad(WP, WUV, [[0.5, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 1]], [0, 1, 0]);
       }
     }
     // --- decorado que sale del mapa
@@ -154,7 +171,7 @@ export class World {
   waterAt(x, z) {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL);
     if (i < 0 || j < 0 || i >= this.W || j >= this.H) return -99;
-    const k = j * this.W + i; return this.water[k] ? this.base[k] + WDEPTH + this.waterOff : -99;
+    const k = j * this.W + i; return this.water[k] ? this.base[k] + WDEPTH + this.waterOff : this.flood[k] > -50 ? this.flood[k] + this.waterOff : -99;
   }
   isWall(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (i < 0 || j < 0 || i >= this.W || j >= this.H) return true; return !!this.wall[j * this.W + i]; }
   blocked(x, z, y, r, o) {

@@ -16,7 +16,7 @@ const lit = (c, k = 0.45) => (x, y, z, t, a, nx, ny) => { const s = 0.62 + k * n
 // ---------------------------------------------------------------- la piña: se empuja de casilla en casilla
 export class PushBlock {
   constructor(s, g) {
-    Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 0.85, kind: 'block', hittable: true, pushT: 0, mv: null, rx: 0, rz: 0, wob: 0, home: { x: s.x, z: s.z } });
+    Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 0.85, kind: 'block', hittable: true, prompt: 'Empujar', pushT: 0, mv: null, rx: 0, rz: 0, wob: 0, home: { x: s.x, z: s.z } });
     this.solid = { x: s.x, z: s.z, r: 0.85, ent: this }; g.world.solids.push(this.solid);
   }
   free(g, dx, dz) {
@@ -31,6 +31,9 @@ export class PushBlock {
     this.mv = { x0: this.x, z0: this.z, dx, dz, t: 0 }; g.sfx('push'); return true;
   }
   onHit(g) { if (this.wob < 0.3) g.sfx('clink'); this.wob = 1; return true; }
+  get canInteract() { return !this.mv; }
+  // K junto a la piña: un empujón hacia donde mira la bellota
+  interact(g) { const p = g.player, dx = this.x - p.x, dz = this.z - p.z, ax = Math.abs(dx) > Math.abs(dz); p.pushing = 1; this.shove(g, ax ? Math.sign(dx) : 0, ax ? 0 : Math.sign(dz)); }
   onGust(g, yaw, d) {
     const p = g.player; if (d > 5.5 || Math.abs(angDiff(yaw, Math.atan2(this.x - p.x, this.z - p.z))) > 0.9) return;
     const sx = Math.sin(yaw), sz = Math.cos(yaw), ax = Math.abs(sx) > Math.abs(sz); this.shove(g, ax ? Math.sign(sx) : 0, ax ? 0 : Math.sign(sz));
@@ -45,6 +48,7 @@ export class PushBlock {
       return;
     }
     const dx = this.x - p.x, dz = this.z - p.z, d = Math.hypot(dx, dz) || 1;
+    if (d < 4.5 && !g.save.flags.lfPine && !p.busy && g.story.leafSays) { g.save.flags.lfPine = 1; g.run(g.story.leafSays(g, [['Una piña.| Pesa menos de lo que parece: *empújala*.', 'look'], ['Y esa *losa* que brilla igual que ella… quiere tenerla encima.', 'think']])); }
     // si se queda atascada y la bellota se aleja, vuelve a su sitio
     if (d > 22 && !this.onPlate && (this.x !== this.home.x || this.z !== this.home.z)) { this.x = this.solid.x = this.home.x; this.z = this.solid.z = this.home.z; this.y = g.world.hAt(this.x, this.z); }
     const push = d < this.r + p.r + 0.16 && p.onGround && p.state === 'idle' && !p.busy && (p.vx * dx + p.vz * dz) / d > 1.6;
@@ -52,10 +56,29 @@ export class PushBlock {
     if (this.pushT > 0.3) { this.pushT = 0; const ax = Math.abs(dx) > Math.abs(dz); this.shove(g, ax ? Math.sign(dx) : 0, ax ? 0 : Math.sign(dz)); }
   }
   draw(g) {
-    const mesh = kit(g, 'pine', () => new MB().lathe([[0.001, -0.78], [0.3, -0.72], [0.62, -0.45], [0.78, -0.05], [0.72, 0.3], [0.5, 0.6], [0.22, 0.78], [0.001, 0.82]], 9, { uRep: 3, vRep: 2.2, color: (x, y, z, t, a, nx, ny) => shade(0.42 + 0.4 * ny + 0.08 * nx, 0.3) }));
-    const k = Math.sin(g.time * 34) * this.wob * 0.07;
-    g.r.draw(mesh, g.mats.cap, M4.trs(this.x, this.y + 0.8, this.z, 0.4, this.rx + k, this.rz + k, 1));
+    // piña de verdad: corazón oscuro y siete filas de escamas en espiral, con la punta clara
+    const mesh = kit(g, 'pineCone', () => {
+      const mb = new MB().lathe([[0.001, -0.74], [0.4, -0.7], [0.56, -0.4], [0.58, 0], [0.46, 0.38], [0.26, 0.64], [0.001, 0.78]], 9, { color: () => [0.2, 0.13, 0.08, 1] });
+      for (let r = 0; r < 7; r++) {
+        const t = r / 6, y = -0.6 + t * 1.24, R = 0.26 + 0.42 * Math.sin(PI * (0.16 + t * 0.78)), n = r > 4 ? 6 : 9, S = 1.15 - t * 0.35;
+        for (let k = 0; k < n; k++) { const a = k * TAU / n + r * 0.36; mb.add(new MB().lathe(sph(0.24, 0.085, 3), 5, { color: (x, yy) => { const u = clamp(0.5 + x * 2.6, 0, 1), c = 0.62 + yy * 3; return [(0.42 + 0.44 * u) * c, (0.26 + 0.4 * u) * c, (0.13 + 0.26 * u) * c, 1]; } }), M4.trs(Math.cos(a) * R, y, Math.sin(a) * R, -a, 0, 0.55, S, 1, S * 0.8)); }
+      }
+      tube(mb, [[0, 0.74, 0], [0.03, 0.9, 0.02], [0.1, 1.0, 0.04]], 0.05, 5, { color: () => [0.3, 0.2, 0.1, 1] });
+      return mb;
+    });
+    const chev = kit(g, 'chevron', () => { const mb = new MB(), W = [1, 1, 1, 1], U = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]; for (const sg of [-1, 1]) mb.quad([[sg * 0.36, 0, -0.06], [0, 0, 0.3], [0, 0, 0.1], [sg * 0.36, 0, -0.26]], U, [W, W, W, W], [0, 1, 0]); return mb; });
+    const p = g.player, k = Math.sin(g.time * 34) * this.wob * 0.07, d = Math.hypot(p.x - this.x, p.z - this.z), T = g.time;
+    g.r.draw(mesh, g.mats.plain, M4.trs(this.x, this.y + 0.76, this.z, 0.4, this.rx + k, this.rz + k, 1.05));
     g.shadow(this.x, this.z, 1.05);
+    if (this.mv) return;
+    // el mismo aro azul que la losa: van juntas
+    if (!this.onPlate) g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.07, this.z, -T * 0.6, 0, 0, 1.25 + 0.06 * Math.sin(T * 3)), { tint: [0.6, 0.9, 1, 0.4 + 0.15 * Math.sin(T * 3)] });
+    // de cerca, flechas en el suelo hacia donde puede ir; la del lado contrario a la bellota, más viva
+    const near = clamp((5.5 - d) / 1.5, 0, 1); if (near <= 0 || this.onPlate) return;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (!this.free(g, dx, dz)) continue; const mine = ((this.x - p.x) * dx + (this.z - p.z) * dz) / (d || 1) > 0.7 ? 1 : 0.32;
+      for (let q = 0; q < 2; q++) { const ph = (T * 0.9 + q * 0.5) % 1, r = 1.2 + ph * 0.75; g.r.draw(chev, g.mats.glowAdd, M4.trs(this.x + dx * r, this.y + 0.08, this.z + dz * r, Math.atan2(dx, dz), 0, 0, 1.1), { tint: [1, 0.9, 0.45, near * mine * Math.sin(ph * PI) * 0.9] }); }
+    }
   }
 }
 
@@ -64,15 +87,21 @@ export class Plate {
   constructor(s, g, id) { Object.assign(this, { x: s.x, y: s.y, z: s.z, id, on: false, held: false, down: 0 }); }
   update(g, dt) {
     const p = g.player; this.held = false;
-    for (const e of g.ents) if (e.kind === 'block' && !e.mv && Math.hypot(e.x - this.x, e.z - this.z) < 0.8) { this.held = true; break; }
+    for (const e of g.ents) if (e.kind === 'block') { e.onPlate = !e.mv && Math.hypot(e.x - this.x, e.z - this.z) < 0.8; if (e.onPlate) this.held = true; }
     const on = this.held || (p.onGround && Math.hypot(p.x - this.x, p.z - this.z) < 0.95 && Math.abs(p.y - this.y) < 0.5);
     if (on !== this.on) { this.on = on; g.sfx('click'); if (on) g.ring(this.x, this.y + 0.1, this.z, 2.4, [1, 0.9, 0.5]); g.event('plate', this); }
     this.down = damp(this.down, on ? 1 : 0, 14, dt);
   }
   draw(g) {
-    const mesh = kit(g, 'plate', () => new MB().lathe([[1.02, 0], [1.02, 0.08], [0.86, 0.17], [0.001, 0.17]], 10, { uRep: 2, color: (x, y, z, t) => shade(0.35 + 0.5 * t) }));
+    const mesh = kit(g, 'plateCone', () => {
+      const mb = new MB().lathe([[1.12, 0], [1.12, 0.09], [0.96, 0.19], [0.7, 0.19], [0.62, 0.1], [0.001, 0.1]], 12, { uRep: 2, color: (x, y, z, t) => shade(0.32 + 0.55 * t) });
+      for (let k = 0; k < 8; k++) { const a = k * TAU / 8; mb.add(new MB().lathe(sph(0.15, 0.05, 3), 5, { color: () => shade(0.62) }), M4.trs(Math.cos(a) * 0.4, 0.11, Math.sin(a) * 0.4, -a, 0, 0, 1.2, 1, 0.8)); }
+      return mb.lathe(sph(0.16, 0.05, 3), 6, { cy: 0.11, color: () => shade(0.5) });
+    });
+    const T = g.time, col = this.on ? [1, 0.85, 0.3] : [0.6, 0.9, 1];
     g.r.draw(mesh, g.mats.root, M4.trs(this.x, this.y - this.down * 0.1, this.z));
-    g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.2 - this.down * 0.1, this.z, g.time * 0.5, 0, 0, 0.8), { tint: this.on ? [1, 0.85, 0.3, 0.9] : [0.6, 0.9, 1, 0.3 + 0.12 * Math.sin(g.time * 3)] });
+    g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.22 - this.down * 0.1, this.z, T * 0.5, 0, 0, 0.9), { tint: [...col, this.on ? 0.9 : 0.4 + 0.15 * Math.sin(T * 3)] });
+    if (!this.on) for (let q = 0; q < 3; q++) { const ph = (T * 0.45 + q / 3) % 1; g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.3 + ph * 2.2, this.z, T, 0, 0, 0.75 - ph * 0.3), { tint: [...col, Math.sin(ph * PI) * 0.3] }); }
   }
 }
 
