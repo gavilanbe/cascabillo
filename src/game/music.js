@@ -1,198 +1,159 @@
 // Música. Todo sale de dos motivos:
-//  · el de Cascabillo, «el brote»: 1-3-5-6-5, una tríada que sube, se asoma un grado más y vuelve (sol si re mi re);
+//  · el de Cascabillo, «el brote»: 1-3-5-6-5, una tríada que sube, se asoma un grado más y vuelve;
 //  · el de la Marcescente, «la hoja que no cae»: 5-4-3-2, baja y se queda colgada en el segundo grado.
-//    No resuelve nunca… hasta el final, en la cima, donde por fin cae a la tónica.
-// Cada zona canta el brote en su modo; los gorgojos roen medio tono (re-mib-re) por debajo.
-// Notación: "Nota:tiempos", "-" es silencio, "+" apila notas y "|" separa compases (solo para leer y comprobar).
-const rep = (s, n) => Array(n).fill(s).join(' ');
-const R = (beats) => `-:${beats}`;
-const J = (...xs) => xs.join(' | ');
-const arp = (ch, pat, d = 0.5) => pat.map((i) => `${ch[i]}:${d}`).join(' ');
-const P8 = [0, 1, 2, 3, 1, 2, 3, 1], P6 = [0, 1, 2, 3, 2, 1], P4 = [0, 1, 2, 3];
-const CH = {
-  G: ['G3', 'D4', 'G4', 'B4'], Gb: ['B2', 'G3', 'B3', 'D4'], Em: ['E3', 'B3', 'E4', 'G4'], D: ['D3', 'A3', 'D4', 'F#4'], C: ['C3', 'G3', 'C4', 'E4'], Am: ['A2', 'E3', 'A3', 'C4'], Bm: ['B2', 'F#3', 'B3', 'D4'],
-  Dm: ['D3', 'A3', 'D4', 'F4'], F: ['F3', 'C4', 'F4', 'A4'], Cl: ['C3', 'G3', 'C4', 'E4'], Gl: ['G2', 'D3', 'G3', 'B3'], Aml: ['A2', 'E3', 'A3', 'C4'],
-};
-const bars = (names, pat) => names.map((n) => arp(CH[n], pat)).join(' | ');
+//    No resuelve nunca… hasta la cima, donde por fin cae a la tónica.
+// La melodía y los contracantos van escritos a mano; el arpa, la cuerda y el bajo salen del cifrado (compose.js).
+// Recursos de la casa: bajo que desciende por grados bajo el brote, el iv menor prestado (la nostalgia),
+// dominante secundaria hacia el IV, retardos 4-3 en las cadencias y la cadencia heroica bVI-bVII-I.
+import { J, bass, chart, glit, guide, harp, pad, pizz, rep, score, tr } from './compose.js';
 
-// ---------------------------------------------------------------- el tema
-const T = {
-  A: J('G4:0.5 B4:0.5 D5:1.5 E5:0.5 D5:1', 'B4:1 A4:0.5 B4:0.5 G4:2', 'G4:0.5 B4:0.5 D5:1.5 E5:0.5 G5:1', 'F#5:1 E5:0.5 F#5:0.5 D5:2', 'E5:1.5 G5:0.5 F#5:1 D5:1', 'C5:1.5 E5:0.5 D5:1 B4:1', 'A4:0.5 B4:0.5 C5:1 E5:1 D5:0.5 B4:0.5', 'A4:1.5 F#4:0.5 G4:2'),
-  A8: J('G5:0.5 B5:0.5 D6:1.5 E6:0.5 D6:1', 'B5:1 A5:0.5 B5:0.5 G5:2', 'G5:0.5 B5:0.5 D6:1.5 E6:0.5 G6:1', 'F#6:1 E6:0.5 F#6:0.5 D6:2', 'E6:1.5 G6:0.5 F#6:1 D6:1', 'C6:1.5 E6:0.5 D6:1 B5:1', 'A5:0.5 B5:0.5 C6:1 E6:1 D6:0.5 B5:0.5', 'A5:1.5 F#5:0.5 G5:2'),
-  counter: J('B4:2 D5:2', 'G4:2 B4:2', 'D5:2 B4:2', 'A4:2 F#4:2', 'G4:2 A4:2', 'E4:2 G4:2', 'E4:2 C5:2', 'C5:2 B4:2'),
-  B: J('D5:1.5 C5:0.5 B4:1 A4:1', 'A4:3 -:1', 'E5:1.5 D5:0.5 C5:1 B4:1', 'B4:3 -:1', 'G5:1.5 F#5:0.5 E5:1 D5:1', 'E5:1 D5:1 B4:2', 'C5:1 B4:0.5 A4:0.5 B4:1 C5:1', 'D5:2 F#5:1 A5:1'),
-  Bend: J('D5:1.5 C5:0.5 B4:1 A4:1', 'A4:3 -:1', 'E5:1.5 D5:0.5 C5:1 B4:1', 'B4:3 -:1', 'G5:1.5 F#5:0.5 E5:1 D5:1', 'E5:1 D5:1 B4:2', 'D5:1.5 C5:0.5 B4:1 A4:1', 'G4:4'),   // la hoja, por fin, cae
-  harpA: J(bars(['G', 'Em', 'Gb', 'D', 'C', 'Gb', 'Am'], P8), arp(CH.D, P4) + ' ' + arp(CH.G, P4)),
-  harpB: bars(['C', 'D', 'Em', 'Bm', 'C', 'Gb', 'Am', 'D'], P8),
-  harpBend: J(bars(['C', 'D', 'Em', 'Bm', 'C', 'Gb'], P8), arp(CH.Am, P4) + ' ' + arp(CH.D, P4), 'G2+D3+G3+B3:4'),
-  padA: J('G3+B3+D4:4', 'E3+G3+B3:4', 'G3+B3+D4:4', 'F#3+A3+D4:4', 'E3+G3+C4:4', 'D3+G3+B3:4', 'E3+A3+C4:4', 'F#3+A3+D4:2 G3+B3+D4:2'),
-  padB: J('E3+G3+C4:4', 'F#3+A3+D4:4', 'E3+G3+B3:4', 'D3+F#3+B3:4', 'E3+G3+C4:4', 'D3+G3+B3:4', 'E3+A3+C4:4', 'F#3+A3+C4:4'),
-  padBend: J('E3+G3+C4:4', 'F#3+A3+D4:4', 'E3+G3+B3:4', 'D3+F#3+B3:4', 'E3+G3+C4:4', 'D3+G3+B3:4', 'E3+A3+C4:2 F#3+A3+D4:2', 'G3+B3+D4:4'),
-  bassA: J('G2:2 D3:2', 'E2:2 B2:2', 'G2:2 B2:2', 'D3:2 D2:2', 'C3:2 G2:2', 'B2:2 G2:2', 'A2:2 C3:2', 'D3:2 G2:2'),
-  bassB: J('C3:4', 'D3:4', 'E3:2 E2:2', 'B2:4', 'C3:4', 'B2:4', 'A2:4', 'D3:2 D2:2'),
-  bassBend: J('C3:4', 'D3:4', 'E3:2 E2:2', 'B2:4', 'C3:4', 'B2:4', 'A2:2 D3:2', 'G2:4'),
-  glit: J('-:2 D6:0.5 G6:0.5 B6:1', '-:2 B5:0.5 E6:0.5 G6:1', '-:2 D6:0.5 G6:0.5 B6:1', '-:2 A5:0.5 D6:0.5 F#6:1', '-:2 G5:0.5 C6:0.5 E6:1', '-:2 D6:0.5 G6:0.5 B6:1', '-:2 A5:0.5 C6:0.5 E6:1', '-:2 D6:0.5 G6:0.5 B6:1'),
-  timp: J('G2:1 -:3', '-:4', 'G2:1 -:3', 'D2:1 -:2 D2:1', 'C2:1 -:3', '-:4', '-:4', 'D2:1 D2:1 G2:2'),
+// ---------------------------------------------------------------- el tema (sol mayor, 4/4)
+const cI = chart('G | Cadd9/G | G | Dsus4 D', 4);
+const cA = chart('G | D/F# | Em7 | G/D | C | G/B | Am7 | Dsus4 D', 4);            // el bajo baja de sol a la
+const cA2 = chart('G | D/F# | Em7 | Bm7 | C | Cm6 | G/D D7 | G', 4);              // …y el iv menor antes de cerrar
+const cB = chart('Em | Cmaj7 | G/B | D | Em | C | F | Dsus4 D', 4);               // la hoja: relativo menor y un bVII
+const cBend = chart('Em | Cmaj7 | G/B | D | Em | C | Am7 D7 | G', 4);
+const cA3 = chart('G | D/F# | Em7 | G7/D | C | Cm6 | G/D | Eb F | G | G', 4);     // V7/IV, iv menor y bVI-bVII-I
+const mA = J('D5:1.5 E5:0.5 D5:1 B4:1', 'A4:1.5 B4:0.5 A4:1 F#4:0.5 A4:0.5', 'G4:1.5 A4:0.5 B4:1 D5:1', '(A4)B4:3 G4:0.5 B4:0.5', 'E5:1.5 F#5:0.5 G5:1 E5:1', 'D5:1.5 E5:0.5 D5:1 B4:1', 'C5:1 E5:1 A4:1 C5:1', 'B4:2 A4:1 G4:0.5 B4:0.5');
+const mA2 = J('D5:1.5 E5:0.5 D5:1 B4:1', 'A4:1.5 B4:0.5 A4:1 D5:1', 'G5:1.5 F#5:0.5 E5:1 D5:1', 'F#5:2 D5:1 B4:1', 'E5:1.5 F#5:0.5 G5:2', 'Eb5:1 G5:1 Eb5:1 C5:1', 'D5:1.5 B4:0.5 A4:1 C5:1', 'G4:3 -:1');
+const mB = J('B4:1.5 A4:0.5 G4:1 F#4:1', 'F#4:3 G4:0.5 A4:0.5', 'D5:1.5 C5:0.5 B4:1 A4:1', 'A4:3 B4:0.5 D5:0.5', 'G5:1.5 F#5:0.5 E5:1 D5:1', 'E5:1 D5:0.5 C5:0.5 E5:2', 'F5:1.5 E5:0.5 C5:1 A4:1', 'A4:3 G4:0.5 B4:0.5');
+const mBend = J('B4:1.5 A4:0.5 G4:1 F#4:1', 'F#4:3 G4:0.5 A4:0.5', 'D5:1.5 C5:0.5 B4:1 A4:1', 'A4:3 B4:0.5 D5:0.5', 'G5:1.5 F#5:0.5 E5:1 D5:1', 'E5:1 D5:0.5 C5:0.5 E5:2', 'D5:1.5 C5:0.5 B4:1 A4:1', 'G4:4~');   // la hoja, por fin, cae
+const mA3 = J('D5:1.5 E5:0.5 D5:1 B4:1', 'A4:1.5 B4:0.5 A4:1 D5:1', 'G5:1.5 F#5:0.5 E5:1 D5:1', 'F5:2 D5:1 B4:1', 'E5:1.5 F#5:0.5 G5:2', 'Eb5:1 G5:1 C6:1 A5:1', 'B5:2 D6:2', 'G5:1 Bb5:1 A5:1 C6:1', 'D6:4~', 'D6:2 -:1 G4:0.5 B4:0.5');
+// contracanto: notas guía en movimiento contrario, con su retardo al final
+const kA = J('B4:2 G4:2', 'A4:2 F#4:1 A4:1', 'G4:2 D4:1 G4:1', 'D4:1 G4:1 B4:2', 'G4:2 C5:1 G4:1', 'G4:2 D4:2', 'E4:1 G4:1 E4:2', 'G4:2 F#4:2');
+const kA3 = J('B4:2 G4:2', 'A4:2 F#4:2', 'G4:2 B4:2', 'B4:2 F4:2', 'E4:2 G4:2', 'Eb4:2 G4:2', 'G4:2 B4:2', 'Bb4:2 A4:2', 'B4:4~', 'B4:3 -:1');
+const echo = J('-:4', '-:2 B5:0.5_ E6:0.5_ G6:1', '-:4', '-:2 A5:0.5_ D6:0.5_ F#6:1', '-:4', '-:2 G5:0.5_ C6:0.5_ E6:1', '-:4', '-:4');
+const timpA3 = J('G2:1^ -:3', '-:4', '-:4', 'G2:1 -:2 G2:1', 'C3:1 -:3', '-:4', 'D2:1 -:1 D2:1 D2:1', 'Eb2:1 Eb2:1 F2:0.5 F2:0.5 F2:0.5 F2:0.5', 'G2:1^ -:3', 'G2:1 -:3');
+const ORQ = {
+  oca: { inst: 'ocarina', vol: 0.2, pan: 0.1 }, reed: { inst: 'reed', vol: 0.19, pan: -0.2 }, clar: { inst: 'clar', vol: 0.17, pan: -0.3 }, horn: { inst: 'horn', vol: 0.18, pan: 0.3 },
+  vln: { inst: 'strings', vol: 0.19, pan: -0.15 }, str: { inst: 'strings', vol: 0.11 }, harp: { inst: 'harp', vol: 0.12, pan: 0.35 }, cel: { inst: 'celesta', vol: 0.1, pan: -0.35 },
+  pizz: { inst: 'pizz', vol: 0.14, pan: -0.25 }, mal: { inst: 'mallet', vol: 0.15, pan: 0.25 }, bass: { inst: 'bass', vol: 0.19 }, timp: { inst: 'timp', vol: 0.16, pan: 0.2 }, cym: { inst: 'cym', vol: 0.1 },
+  wood: { inst: 'wood', vol: 0.05, pan: 0.3 }, shaker: { inst: 'shaker', vol: 0.045, pan: -0.3 }, kick: { inst: 'kick', vol: 0.16 }, snare: { inst: 'snare', vol: 0.08 },
 };
-// 3/4: el mismo canto con paso de vals, para el Claro y para el cuento del principio
-const V = {
-  A: J('G4:0.5 B4:0.5 D5:1 E5:1', 'D5:2 B4:1', 'A4:1 B4:1 G4:1', 'A4:3', 'G4:0.5 B4:0.5 D5:1 E5:1', 'G5:2 F#5:1', 'E5:1 D5:1 B4:1', 'D5:3', 'E5:1.5 G5:0.5 F#5:1', 'D5:2 B4:1', 'C5:1 E5:1 D5:1', 'B4:2 G4:1', 'A4:1 B4:1 C5:1', 'E5:1 D5:1 B4:1', 'A4:2 F#4:1', 'G4:3'),
-  B: J('D5:1.5 C5:0.5 B4:1', 'A4:3', 'E5:1.5 D5:0.5 C5:1', 'B4:3', 'G5:1.5 F#5:0.5 E5:1', 'D5:2 B4:1', 'C5:1 B4:1 A4:1', 'D5:2 F#5:1'),
-  harpA: bars(['G', 'G', 'Em', 'D', 'G', 'C', 'Gb', 'D', 'C', 'Gb', 'Am', 'G', 'Am', 'Em', 'D', 'G'], P6),
-  harpB: bars(['C', 'D', 'Em', 'Bm', 'C', 'Gb', 'Am', 'D'], P6),
-  padA: J('G3+B3+D4:6', 'E3+G3+B3:3', 'F#3+A3+D4:3', 'G3+B3+D4:3', 'E3+G3+C4:3', 'D3+G3+B3:3', 'F#3+A3+D4:3', 'E3+G3+C4:3', 'D3+G3+B3:3', 'E3+A3+C4:3', 'D3+G3+B3:3', 'E3+A3+C4:3', 'E3+G3+B3:3', 'F#3+A3+D4:3', 'G3+B3+D4:3'),
-  padB: J('E3+G3+C4:3', 'F#3+A3+D4:3', 'E3+G3+B3:3', 'D3+F#3+B3:3', 'E3+G3+C4:3', 'D3+G3+B3:3', 'E3+A3+C4:3', 'F#3+A3+D4:3'),
-  bassA: J('G2:3', 'G2:3', 'E2:3', 'D3:3', 'G2:3', 'C3:3', 'B2:3', 'D3:3', 'C3:3', 'B2:3', 'A2:3', 'G2:3', 'A2:3', 'E2:3', 'D2:3', 'G2:3'),
-  bassB: J('C3:3', 'D3:3', 'E3:3', 'B2:3', 'C3:3', 'B2:3', 'A2:3', 'D3:3'),
-};
+const orq = (...k) => Object.fromEntries(k.map((n) => [n, ORQ[n]]));
+const fullA3 = { bars: 10, name: 'A3', vln: mA3, oca: [mA3, 0.8], horn: kA3, harp: harp(cA3), str: pad(cA3), bass: bass(cA3, 'two'), timp: timpA3, cym: 'C4:4 -:28 C4:4 -:4', cel: glit(cA3) };
+
+// ---------------------------------------------------------------- vals (3/4): el Claro y el cuento
+const vCh = ['G', 'G', 'D/F#', 'D/F#', 'Em7', 'Em7', 'G/D', 'G/D', 'C', 'C', 'G/B', 'G/B'];
+const cV = chart([...vCh, 'Am7', 'Cm6', 'D7sus4', 'D7'].join(' | '), 3), cV2 = chart([...vCh, 'Am7', 'Cm6', 'D7', 'G'].join(' | '), 3);
+const cVB = chart('Em | Em | Cmaj7 | Cmaj7 | G/B | G/B | D | D | Em | Em | C | C | F | F | Dsus4 | D', 3);
+const vM = ['G4:0.5 B4:0.5 D5:1 E5:1', 'D5:2 B4:1', 'A4:1.5 B4:0.5 A4:1', 'F#4:2 A4:1', 'G4:1 A4:1 B4:1', 'D5:2 E5:1', '(C#5)D5:3', 'B4:1 G4:1 B4:1', 'E5:1.5 F#5:0.5 G5:1', 'E5:2 C5:1', 'D5:1.5 E5:0.5 D5:1', 'B4:2 G4:1'];
+const mV = J(...vM, 'C5:1 E5:1 A4:1', 'C5:1 Eb5:1 G5:1', 'G5:3~', 'F#5:2 D5:1'), mV2 = J(...vM, 'C5:1 E5:1 A4:1', 'C5:1 Eb5:1 G5:1', 'F#5:1.5 E5:0.5 D5:1', 'G5:3');
+const mVB = J('B4:1.5 A4:0.5 G4:1', 'F#4:3', 'E4:1 G4:1 B4:1', 'A4:2 G4:1', 'D5:1.5 C5:0.5 B4:1', 'A4:3', 'F#4:1 A4:1 D5:1', 'C5:2 B4:1', 'G5:1.5 F#5:0.5 E5:1', 'D5:2 B4:1', 'E5:1 D5:1 C5:1', 'E5:3', 'F5:1.5 E5:0.5 C5:1', 'A4:2 C5:1', 'A4:3~', 'A4:2 -:1');
+
+// ---------------------------------------------------------------- zonas
+const zone = (o) => score(o);
+const cAr = chart('Dm7 | G/D | Dm7 | G/D | Fmaj7 | C/E | Dm7 G | Am7', 4), cArB = chart('Bb | C | Dm7 | Dm7 | Bb | C | A7sus4 | A7', 4);
+const mAr = J('D5:0.5 F5:0.5 A5:1.5 B5:0.5 A5:1', 'G5:1 B5:0.5 A5:0.5 G5:1 D5:1', 'D5:0.5 F5:0.5 A5:1.5 B5:0.5 D6:1', 'B5:1.5 A5:0.5 G5:2', 'A5:1 C6:1 E6:1.5 D6:0.5', 'C6:1 G5:1 E5:2', 'F5:0.5 E5:0.5 D5:1 G5:0.5 A5:0.5 B5:1', 'A5:1.5 G5:0.5 E5:2');
+const mArB = J('-:0.5 D5:0.5 F5:1 Bb5:1.5 A5:0.5', 'G5:1 E5:1 C5:1 E5:1', 'F5:1.5 E5:0.5 D5:2', '-:1 A4:1 D5:1 E5:1', 'F5:0.5 D5:0.5 F5:1 Bb5:1.5 C6:0.5', 'Bb5:1 G5:1 E5:1 G5:1', 'A5:1.5 G5:0.5 E5:1 D5:1', 'C#5:1 E5:1 A5:2');
+const shk = (bars) => rep('-:0.5 C4:0.5 -:0.5 C4:0.25_ C4:0.25_', bars * 2);
+
+const cHo = chart('A | G | A | G | D | A/C# | G D/F# | E7sus4 E7', 4), cHoB = chart('F#m | D | A/E | E | F#m | D | G | E7', 4);
+const mHo = J('A4:0.5 C#5:0.5 E5:1 F#5:0.5 E5:0.5 C#5:1', 'D5:0.5 B4:0.5 G4:1 B4:0.5 D5:0.5 G5:1', 'A4:0.5 C#5:0.5 E5:1 F#5:0.5 E5:0.5 A5:1', '(F#5)G5:1 D5:1 B4:1 D5:1', 'F#5:0.5 E5:0.5 D5:1 A5:1 F#5:1', 'E5:1 C#5:0.5 E5:0.5 A5:2', 'G5:0.5 F#5:0.5 G5:0.5 B5:0.5 A5:0.5 F#5:0.5 D5:1', 'E5:2 G#5:1 B5:1');
+const mHoB = J('C#6:1.5 B5:0.5 A5:1 F#5:1', 'A5:1 F#5:0.5 D5:0.5 F#5:2', 'E5:0.5 A5:0.5 C#6:1 B5:0.5 A5:0.5 E5:1', 'G#5:1 B5:1 E5:2', 'F#5:0.5 A5:0.5 C#6:1 E6:1 C#6:1', 'D6:1 A5:1 F#5:2', 'G5:0.5 A5:0.5 B5:1 D6:1 B5:1', 'G#5:1 E5:1 D5:1 B4:1');
+
+const cHe = chart('Emaj7 | F#/E | Emaj7 | F#/E | C#m7 | F#/A# | B6 | Bsus4 B', 4), cHeB = chart('Aadd9 | Emaj7/G# | F#m7 | B7 | Amaj7 | G#m7 | F#m7 | B7sus4', 4);
+const mHe = J('E5:0.5 G#5:0.5 B5:2 C#6:1', 'A#5:1.5 F#5:0.5 A#5:2', 'E5:0.5 G#5:0.5 B5:2 D#6:1', 'C#6:1.5 A#5:0.5 F#5:2', 'E5:1 G#5:1 C#6:1.5 B5:0.5', 'A#5:2 C#6:1 F#5:1', 'G#5:1.5 F#5:0.5 D#5:2', 'E5:2~ D#5:2');
+const mHeB = J('C#5:1.5 B4:0.5 A4:1 G#4:1', 'G#4:3 B4:1', 'A4:1 C#5:1 E5:1.5 F#5:0.5', 'D#5:2 B4:2', 'E5:1.5 D#5:0.5 C#5:1 B4:1', 'B4:3 D#5:1', 'C#5:1 E5:1 A5:1.5 G#5:0.5', 'F#5:2 E5:2');
+
+const cCh = chart('F | F | C7/G | C7/G | F/A | F7/A | Bb | Bbm6 | F/C | D7 | Gm7 | Gm7 | C7sus4 | C7 | F | C7', 3), cChB = chart('Dm | Dm | A7 | A7 | Dm | G7 | C7sus4 | C7', 3);
+const mCh = J('F5:0.5. A5:0.5. C6:1 D6:1', 'C6:2 A5:1', 'Bb5:1. G5:1. E5:1', 'G5:2 E5:1', 'F5:0.5. A5:0.5. C6:1 D6:1', 'Eb6:2 C6:1', 'D6:1.5 C6:0.5 Bb5:1', 'Db6:2 Bb5:1', 'C6:1 A5:1 F5:1', 'F#5:1 A5:1 C6:1', 'Bb5:1.5 A5:0.5 G5:1', 'D5:2 G5:1', 'F5:1 G5:1 Bb5:1', 'A5:1 G5:1 E5:1', 'F5:3', '-:1 C5:1. E5:1.');
+const mChB = J('A5:1.5 G5:0.5 F5:1', 'E5:3', 'C#5:1 E5:1 G5:1', 'A5:2 G5:1', 'F5:1.5 E5:0.5 D5:1', 'B4:1 D5:1 F5:1', 'G5:2 F5:1', 'E5:2 C5:1');
+
+const cMa = chart('Cm | Cm/Bb | Abmaj7 | G7 | Cm | Fm6 | Ab | G7sus4 G7', 4), cMaB = chart('Fm | Cm/Eb | Dm7b5 | G7 | Fm | Db | Dm7b5 | G7', 4);   // bajo que baja; sexta napolitana
+const mMa = J('-:1 C4:0.5 Eb4:0.5 G4:1.5 Ab4:0.5', 'G4:3 Eb4:1', 'C5:1.5 Bb4:0.5 G4:1 Eb4:1', 'D4:2 B3:1 D4:1', '-:1 C4:0.5 Eb4:0.5 G4:1.5 C5:0.5', 'D5:1.5 C5:0.5 Ab4:2', 'C5:1 Eb5:1 Ab4:1 C5:1', 'C5:2~ B4:2');
+const mMaB = J('Ab4:1.5 G4:0.5 F4:1 C5:1', 'Eb5:2 C5:1 G4:1', 'F4:1 Ab4:1 C5:1.5 D5:0.5', 'B4:2 G4:2', 'C5:1.5 Bb4:0.5 Ab4:1 F4:1', 'F4:1 Ab4:1 Db5:2', 'D5:1 C5:1 Ab4:1 F4:1', 'G4:2 D4:2');
+
+const cTo = chart('Dm | Eb/D | Dm | Eb/D | Gm | Dm/F | Ebmaj7 | Asus4:3 A:2', 5), cToB = chart('Bbmaj7 | Gm6 | Em7b5 | A7', 5);
+const mTo = J('-:5', 'D4:0.5 F4:0.5 A4:1.5 Bb4:0.5 A4:2', '-:3 G4:1 F4:1', 'Eb4:2 D4:3', 'G4:0.5 Bb4:0.5 D5:1.5 Eb5:0.5 D5:2', 'C5:1 A4:1 F4:1 A4:2', 'Bb4:1.5 G4:0.5 Eb4:1 D5:2', 'D5:3~ C#5:2');
+const mToB = J('D4:1 Eb4:0.5 D4:0.5 F4:3', 'D4:1 Eb4:0.5 D4:0.5 G4:3', 'D4:1 E4:0.5 D4:0.5 Bb4:3', 'A4:3 C#4:2');   // el roer, en la trompa
+
+const cJe = chart('Dm | Dm | Bb/D | Bb/D | Gm | Gm6 | A7sus4 | A7', 4), cJeB = chart('F | C/E | Dm | Am | Bb | F/A | Gm7 | A7', 4);
+const mJe = J('D5:0.5^ -:0.5 D5:0.5 F5:0.5 Eb5:1 D5:1', 'Ab5:1.5^ G5:0.5 F5:1 D5:1', 'D5:0.5^ -:0.5 D5:0.5 F5:0.5 Bb5:1 A5:1', 'G5:1.5 F5:0.5 D5:2', 'G5:0.5^ -:0.5 G5:0.5 Bb5:0.5 A5:1 G5:1', 'E5:1 G5:1 Bb5:1 D6:1', 'D6:1.5^ C6:0.5 A5:1 G5:1', 'C#6:1 A5:1 E5:1 C#5:1');
+const mJeB = J('F4:0.5 A4:0.5 C5:1.5 D5:0.5 C5:1', 'G4:1.5 C5:0.5 E5:2', 'F5:1.5 E5:0.5 D5:1 A4:1', 'C5:2 E5:1 A4:1', 'D5:1.5 F5:0.5 Bb4:1 D5:1', 'C5:1.5 A4:0.5 F4:2', 'G4:1 Bb4:1 D5:1 F5:1', 'E5:2 C#5:1 A4:1');
+const dK = rep('C2:1 C2:1 C2:0.5 C2:0.5 C2:1', 8), dS = rep('-:1 C4:1 -:1 C4:0.5_ C4:0.5', 8);
 
 export const SONGS = {
-  // El tema de Cascabillo, entero: arpa sola, el brote en ocarina, lo recoge la trompa con contracanto,
-  // la hoja que no cae en la caña, y todo junto. Pantalla de título.
-  tema: {
-    bpm: 100, meter: 4, loopFrom: 8, noCombat: true,
-    tracks: [
-      { inst: 'ocarina', vol: 0.2, notes: J(R(4), R(4), T.A, T.counter, rep(R(4), 8).replace(/ /g, ' | '), T.A8) },
-      { inst: 'horn', vol: 0.17, notes: J(R(4), R(4), rep(R(4), 8).replace(/ /g, ' | '), T.A, rep(R(4), 8).replace(/ /g, ' | '), T.A) },
-      { inst: 'reed', vol: 0.19, notes: J(R(4), R(4), rep(R(4), 16).replace(/ /g, ' | '), T.B, rep(R(4), 8).replace(/ /g, ' | ')) },
-      { inst: 'harp', vol: 0.13, notes: J(arp(CH.G, P8), arp(CH.D, P8), T.harpA, T.harpA, T.harpB, T.harpA) },
-      { inst: 'strings', vol: 0.12, notes: J('G3+D4:4', 'F#3+D4:4', rep(R(4), 8).replace(/ /g, ' | '), T.padA, T.padB, T.padA) },
-      { inst: 'bass', vol: 0.19, notes: J('G2:4', 'D2:4', T.bassA, T.bassA, T.bassB, T.bassA) },
-      { inst: 'celesta', vol: 0.1, notes: J(R(4), R(4), rep(R(4), 24).replace(/ /g, ' | '), T.glit) },
-      { inst: 'timp', vol: 0.16, notes: J(R(4), R(4), rep(R(4), 24).replace(/ /g, ' | '), T.timp) },
-    ],
-  },
+  // Título: entrada de arpa, el brote en ocarina con contracanto de clarinete, lo recoge la trompa,
+  // la hoja en la caña, y la orquesta entera con la cadencia heroica.
+  tema: score({ bpm: 104, meter: 4, loop: 1, noCombat: true, voices: orq('oca', 'reed', 'clar', 'horn', 'vln', 'str', 'harp', 'cel', 'bass', 'timp', 'cym'), parts: [
+    { bars: 4, name: 'entrada', harp: harp(cI), str: [pad(cI), 0.6], cel: '-:4 | -:4 | -:2 D6:1.5 E6:0.5 | D6:3 -:1', oca: '-:4 | -:4 | -:4 | -:3 G4:0.5 B4:0.5', bass: bass(cI) },
+    { bars: 8, name: 'A', oca: mA, clar: [kA, 0.8], harp: harp(cA), str: [pad(cA), 0.55], bass: bass(cA, 'two') },
+    { bars: 8, name: 'A2', horn: tr(mA2, -12), oca: [mA2, 0.7], harp: harp(cA2), str: [pad(cA2), 0.85], bass: bass(cA2, 'walk'), cel: glit(cA2), timp: 'G2:1 -:15 C3:1 -:7 D2:1 -:3 G2:1 -:3' },
+    { bars: 8, name: 'B', reed: mB, cel: echo, harp: harp(cB, 'roll'), str: pad(cB), bass: bass(cB) },
+    fullA3,
+  ] }),
   // La cima: el tema despacio, y esta vez la hoja cae a la tónica.
-  final: {
-    bpm: 82, meter: 4, noCombat: true,
-    tracks: [
-      { inst: 'ocarina', vol: 0.2, notes: J(T.A, rep(R(4), 8).replace(/ /g, ' | '), T.A8) },
-      { inst: 'reed', vol: 0.19, notes: J(rep(R(4), 8).replace(/ /g, ' | '), T.Bend, rep(R(4), 8).replace(/ /g, ' | ')) },
-      { inst: 'horn', vol: 0.15, notes: J(rep(R(4), 16).replace(/ /g, ' | '), T.A) },
-      { inst: 'harp', vol: 0.13, notes: J(T.harpA, T.harpBend, T.harpA) },
-      { inst: 'strings', vol: 0.13, notes: J(T.padA, T.padBend, T.padA) },
-      { inst: 'bass', vol: 0.19, notes: J(T.bassA, T.bassBend, T.bassA) },
-      { inst: 'celesta', vol: 0.1, notes: J(rep(R(4), 16).replace(/ /g, ' | '), T.glit) },
-    ],
-  },
-  // El cuento del principio: el brote en celesta, como una caja de música.
-  cuento: {
-    bpm: 92, meter: 3, noCombat: true,
-    tracks: [
-      { inst: 'celesta', vol: 0.2, notes: J(V.A, V.B) },
-      { inst: 'harp', vol: 0.12, notes: J(V.harpA, V.harpB) },
-      { inst: 'strings', vol: 0.1, notes: J(V.padA, V.padB) },
-      { inst: 'bass', vol: 0.14, notes: J(V.bassA, V.bassB) },
-    ],
-  },
-  // El Claro: casa. Vals pastoral; el brote en ocarina y, de puente, la hoja en la caña.
-  claro: {
-    bpm: 118, meter: 3,
-    tracks: [
-      { inst: 'ocarina', vol: 0.2, notes: J(V.A, rep(R(3), 8).replace(/ /g, ' | ')) },
-      { inst: 'reed', vol: 0.18, notes: J(rep(R(3), 16).replace(/ /g, ' | '), V.B) },
-      { inst: 'harp', vol: 0.13, notes: J(V.harpA, V.harpB) },
-      { inst: 'strings', vol: 0.1, notes: J(V.padA, V.padB) },
-      { inst: 'bass', vol: 0.19, notes: J(V.bassA, V.bassB) },
-      { inst: 'wood', vol: 0.05, notes: rep('-:1 A5:1 A5:1', 24) },
-    ],
-  },
-  // El Arroyo: re dórico, el arpa corre como el agua y el brote sube con el si natural.
-  arroyo: {
-    bpm: 116, meter: 4,
-    tracks: [
-      { inst: 'ocarina', vol: 0.19, notes: J('D5:0.5 F5:0.5 A5:1.5 B5:0.5 A5:1', 'F5:1 E5:0.5 F5:0.5 D5:2', 'E5:0.5 G5:0.5 C6:1.5 B5:0.5 G5:1', 'B5:1 A5:0.5 G5:0.5 D5:2', 'D5:0.5 F5:0.5 A5:1.5 B5:0.5 D6:1', 'C6:1 A5:1 F5:2', 'G5:1 B5:1 D6:1 B5:1', 'A5:1.5 G5:0.5 E5:2', rep(R(4), 8).replace(/ /g, ' | ')) },
-      { inst: 'reed', vol: 0.17, notes: J(rep(R(4), 8).replace(/ /g, ' | '), 'A4:1 D5:1 F5:1 D5:1', 'B4:1.5 A4:0.5 G4:2', 'C5:1 E5:1 G5:1 E5:1', 'E5:1.5 D5:0.5 C5:2', 'D5:1 F5:1 A5:1 F5:1', 'G5:1.5 F5:0.5 D5:2', 'E5:1 C5:1 E5:1 A5:1', 'F5:1 E5:1 D5:2') },
-      { inst: 'harp', vol: 0.14, notes: J(bars(['Dm', 'Dm', 'Cl', 'Gl', 'Dm', 'F', 'Gl', 'Aml'], P8), bars(['Dm', 'Gl', 'Cl', 'Aml', 'Dm', 'Gl', 'Aml', 'Dm'], P8)) },
-      { inst: 'bass', vol: 0.19, notes: J(...['D2', 'D2', 'C2', 'G2', 'D2', 'F2', 'G2', 'A2', 'D2', 'G2', 'C2', 'A2', 'D2', 'G2', 'A2', 'D2'].map((r) => `${r}:1.5 ${r}:0.5 ${r}:2`)) },
-      { inst: 'strings', vol: 0.08, notes: J('D3+F3+A3:8', 'E3+G3+C4:4', 'D3+G3+B3:4', 'D3+F3+A3:4', 'F3+A3+C4:4', 'D3+G3+B3:4', 'E3+A3+C4:4', 'D3+F3+A3:4', 'D3+G3+B3:4', 'E3+G3+C4:4', 'E3+A3+C4:4', 'D3+F3+A3:4', 'D3+G3+B3:4', 'E3+A3+C4:4', 'D3+F3+A3:4') },
-      { inst: 'shaker', vol: 0.045, notes: rep('-:0.5 C4:0.5 -:0.5 C4:0.25 C4:0.25', 32) },
-      { inst: 'wood', vol: 0.05, notes: rep('-:1 E5:1 -:1 E5:0.5 A5:0.5', 16) },
-    ],
-  },
-  // La Hondonada: la mixolidio, a galope, con el brote en violín de caña y las cuerdas pellizcadas.
-  hondonada: {
-    bpm: 138, meter: 4,
-    tracks: [
-      { inst: 'reed', vol: 0.19, notes: J('A4:0.5 C#5:0.5 E5:1 F#5:0.5 E5:0.5 C#5:1', 'D5:0.5 B4:0.5 G4:1 B4:1 D5:1', 'A4:0.5 C#5:0.5 E5:1 F#5:0.5 E5:0.5 A5:1', 'G5:1 D5:1 B4:2', 'F#5:0.5 E5:0.5 D5:1 A5:1 F#5:1', 'E5:1 C#5:0.5 E5:0.5 A5:2', 'G5:0.5 F#5:0.5 E5:0.5 D5:0.5 B4:1 D5:1', 'C#5:1 E5:1 A4:2', rep(R(4), 8).replace(/ /g, ' | ')) },
-      { inst: 'ocarina', vol: 0.18, notes: J(rep(R(4), 8).replace(/ /g, ' | '), 'E5:0.5 A5:0.5 C#6:1 B5:0.5 A5:0.5 E5:1', 'D5:0.5 G5:0.5 B5:1 A5:0.5 G5:0.5 D5:1', 'E5:0.5 A5:0.5 C#6:1 E6:1 C#6:1', 'B5:1 G5:1 D5:2', 'A5:1 F#5:1 D5:1 F#5:1', 'E5:1 A5:1 C#6:2', 'B5:0.5 A5:0.5 G5:0.5 F#5:0.5 E5:1 D5:1', 'E5:1 C#5:1 A4:2') },
-      { inst: 'pizz', vol: 0.15, notes: rep(J(...['A3+C#4+E4', 'G3+B3+D4', 'A3+C#4+E4', 'G3+B3+D4', 'A3+D4+F#4', 'A3+C#4+E4', 'G3+B3+D4', 'A3+C#4+E4'].map((c) => `-:0.5 ${c}:0.5 -:0.5 ${c}:0.5 -:0.5 ${c}:0.5 -:0.5 ${c}:0.5`)), 2) },
-      { inst: 'bass', vol: 0.2, notes: rep(J(...['A2', 'G2', 'A2', 'G2', 'D2', 'A2', 'G2', 'A2'].map((r) => rep(`${r}:0.5 ${r}:0.25 ${r}:0.25`, 4))), 2) },
-      { inst: 'wood', vol: 0.06, notes: rep('E5:0.5 E5:0.25 E5:0.25', 64) },
-      { inst: 'kick', vol: 0.14, notes: rep('C2:1 -:1', 32) },
-    ],
-  },
-  // El Helechal: mi lidio. Un goteo de celesta que no cambia y el brote flotando encima, con su la sostenido.
-  helechal: {
-    bpm: 92, meter: 4,
-    tracks: [
-      { inst: 'celesta', vol: 0.13, notes: rep('E4:0.5 B4:0.5 F#5:0.5 B4:0.5 A#4:0.5 F#5:0.5 B4:0.5 G#4:0.5', 8) },
-      { inst: 'ocarina', vol: 0.18, notes: J('E5:1 G#5:1 B5:2', 'C#6:1 B5:1 G#5:2', 'A#5:2 F#5:1 C#5:1', 'F#5:3 -:1', 'E5:1 G#5:1 C#6:2', 'B5:1 G#5:1 E5:2', 'D#5:1 F#5:1 B5:1 A#5:1', 'B5:3 -:1') },
-      { inst: 'strings', vol: 0.1, notes: J('E3+B3+G#4:8', 'F#3+C#4+A#4:8', 'C#3+G#3+E4:8', 'B2+F#3+D#4:8') },
-      { inst: 'bass', vol: 0.16, notes: J('E2:8', 'F#2:8', 'C#2:8', 'B1:8') },
-      { inst: 'harp', vol: 0.09, notes: J('-:6 B3:1 E4:1', '-:6 C#4:1 F#4:1', '-:6 G#3:1 C#4:1', '-:6 F#3:1 B3:1') },
-    ],
-  },
-  // La Charca: vals en fa, con el bajo a saltos de rana y el brote en lo más alto de la ocarina.
-  charca: {
-    bpm: 98, meter: 3,
-    tracks: [
-      { inst: 'ocarina', vol: 0.18, notes: J('F5:0.5 A5:0.5 C6:1 D6:1', 'C6:2 A5:1', 'Bb5:1 D6:1 G5:1', 'E5:2 G5:1', 'F5:0.5 A5:0.5 C6:1 D6:1', 'F6:2 D6:1', 'D6:1 Bb5:1 F5:1', 'G5:2 E5:1', 'A5:1.5 C6:0.5 F6:1', 'E6:2 C6:1', 'D6:1 F6:1 D6:1', 'C6:2 A5:1', 'Bb5:1 A5:1 G5:1', 'E5:1 G5:1 C6:1', 'A5:1 G5:1 F5:1', 'F5:3') },
-      { inst: 'pizz', vol: 0.14, notes: J(...['F3+A3+C4', 'F3+A3+C4', 'G3+Bb3+D4', 'G3+C4+E4', 'F3+A3+C4', 'F3+A3+D4', 'F3+Bb3+D4', 'G3+C4+E4', 'F3+A3+C4', 'E3+A3+C4', 'F3+Bb3+D4', 'F3+A3+C4', 'G3+Bb3+D4', 'G3+C4+E4', 'F3+A3+C4', 'F3+A3+C4'].map((c) => `-:1 ${c}:1 ${c}:1`)) },
-      { inst: 'bass', vol: 0.19, notes: J(...['F2', 'C2', 'G2', 'C2', 'F2', 'D2', 'Bb1', 'C2', 'F2', 'A1', 'Bb1', 'F2', 'G2', 'C2', 'F2', 'F2'].map((r) => `${r}:1 -:2`)) },
-      { inst: 'strings', vol: 0.07, notes: J('F3+C4:6', 'G3+D4:3', 'G3+C4:3', 'F3+C4:3', 'F3+D4:3', 'F3+Bb3:3', 'E3+C4:3', 'F3+C4:3', 'E3+C4:3', 'F3+D4:3', 'F3+C4:3', 'G3+D4:3', 'E3+C4:3', 'F3+C4:6') },
-      { inst: 'wood', vol: 0.045, notes: rep('-:2 C6:0.5 G5:0.5', 16) },
-    ],
-  },
-  // La Madriguera: do menor, despacio. El brote en menor y por lo bajo; timbal de tierra.
-  madriguera: {
-    bpm: 76, meter: 4,
-    tracks: [
-      { inst: 'mallet', vol: 0.15, notes: J(...['C3 G3 Eb4 G3 D4 G3 Eb4 G3', 'C3 G3 Eb4 G3 D4 G3 Eb4 G3', 'Ab2 Eb3 C4 Eb3 Bb3 Eb3 C4 Eb3', 'Ab2 Eb3 C4 Eb3 Bb3 Eb3 C4 Eb3', 'F2 C3 Ab3 C3 G3 C3 Ab3 C3', 'G2 D3 B3 D3 G3 D3 B3 D3', 'C3 G3 Eb4 G3 D4 G3 Eb4 G3', 'G2 D3 B3 D3 G3 D3 B3 D3'].map((b) => b.split(' ').map((n) => n + ':0.5').join(' '))) },
-      { inst: 'reed', vol: 0.17, notes: J('-:2 C4:0.5 Eb4:0.5 G4:1', 'Ab4:1.5 G4:0.5 Eb4:2', '-:2 C4:0.5 Eb4:0.5 Ab4:1', 'Bb4:1 Ab4:1 Eb4:2', 'F4:1 Ab4:1 C5:1.5 Bb4:0.5', 'B4:1 D5:1 G4:2', 'C5:1.5 Bb4:0.5 Ab4:1 G4:1', 'F4:1 D4:1 G4:2') },
-      { inst: 'strings', vol: 0.1, notes: J('C3+G3+Eb4:8', 'Ab2+Eb3+C4:8', 'F2+C3+Ab3:4', 'G2+D3+B3:4', 'C3+G3+Eb4:4', 'G2+D3+B3:4') },
-      { inst: 'bass', vol: 0.18, notes: J('C2:4', 'C2:4', 'Ab1:4', 'Ab1:4', 'F1:4', 'G1:4', 'C2:4', 'G1:4') },
-      { inst: 'timp', vol: 0.14, notes: J('C2:3 C2:1', '-:4', 'Ab1:3 Ab1:1', '-:4', 'F2:3 F2:1', 'G1:2 G1:1 G1:1', 'C2:3 C2:1', 'G1:2 G1:2') },
-    ],
-  },
-  // El Tocón: re frigio en cinco. Los gorgojos roen (re-mib-re) y el brote entra torcido, con miedo.
-  tocon: {
-    bpm: 84, meter: 5,
-    tracks: [
-      { inst: 'mallet', vol: 0.16, notes: rep(J('D3:1 Eb3:0.5 D3:0.5 A3:1 G3:1 Eb3:1', 'D3:1 Eb3:0.5 D3:0.5 A3:1 G3:1 Eb3:1', 'D3:1 Eb3:0.5 D3:0.5 A3:1 G3:1 Eb3:1', 'D3:1 Eb3:0.5 D3:0.5 Bb3:1 A3:1 F3:1'), 2) },
-      { inst: 'reed', vol: 0.16, notes: J('-:5', 'D4:0.5 F4:0.5 A4:1.5 Bb4:0.5 A4:2', '-:3 G4:1 F4:1', 'Eb4:2 D4:3', '-:5', 'A4:0.5 C5:0.5 D5:1.5 Eb5:0.5 D5:2', 'C5:1 Bb4:1 A4:1 G4:2', 'A4:5') },
-      { inst: 'strings', vol: 0.1, notes: J('D3+A3:10', 'Eb3+Bb3:5', 'D3+A3:5', 'D3+A3:10', 'C3+G3:5', 'D3+A3:5') },
-      { inst: 'bass', vol: 0.18, notes: J('D2:5', 'D2:5', 'Eb2:5', 'D2:5', 'D2:5', 'D2:5', 'C2:5', 'D2:2.5 A1:2.5') },
-      { inst: 'wood', vol: 0.05, notes: rep('-:2 D5:0.5 D5:0.5 -:2', 8) },
-      { inst: 'timp', vol: 0.12, notes: rep(J('D2:5', '-:5', '-:5', 'D2:3 A1:2'), 2) },
-    ],
-  },
-  // La jefa: el roer en el bajo, sin parar; el brote al revés, con tritono. Y en mitad de la pelea,
-  // la trompa canta el brote en mayor: la bellota plantando cara.
-  jefa: {
-    bpm: 156, meter: 4, noCombat: true,
-    tracks: [
-      { inst: 'reed', vol: 0.18, notes: J('D5:0.5 -:0.5 D5:0.5 F5:0.5 Eb5:1 D5:1', 'Ab5:1.5 G5:0.5 F5:1 Eb5:1', 'D5:0.5 -:0.5 D5:0.5 F5:0.5 G5:1 Ab5:1', 'A5:3 -:1', 'D6:0.5 -:0.5 D6:0.5 C6:0.5 Bb5:1 A5:1', 'G5:1.5 F5:0.5 Eb5:1 D5:1', 'C#5:1 E5:1 G5:1 Bb5:1', 'A5:3 -:1', rep(R(4), 8).replace(/ /g, ' | ')) },
-      { inst: 'horn', vol: 0.2, notes: J('D3:3 -:1', '-:4', 'D3:3 -:1', 'A3:3 -:1', 'D3:3 -:1', '-:4', 'A2:4', 'A2:3 -:1', 'F4:0.5 A4:0.5 C5:1.5 D5:0.5 C5:1', 'A4:1 G4:0.5 A4:0.5 G4:2', 'F4:0.5 Bb4:0.5 D5:1.5 E5:0.5 F5:1', 'E5:1 C#5:1 A4:2', 'D5:1.5 F5:0.5 E5:1 D5:1', 'Bb4:1.5 D5:0.5 C5:1 Bb4:1', 'G4:1 Bb4:1 A4:1 C#5:1', 'E5:2 A5:2') },
-      { inst: 'strings', vol: 0.11, notes: J('D3+A3+D4:4', 'D3+Ab3+D4:4', 'D3+A3+D4:4', 'E3+A3+C#4:4', 'D3+A3+D4:4', 'Eb3+G3+Bb3:4', 'E3+G3+C#4:4', 'E3+A3+C#4:4', 'F3+A3+C4:4', 'E3+G3+C4:4', 'F3+Bb3+D4:4', 'E3+A3+C#4:4', 'F3+A3+D4:4', 'F3+Bb3+D4:4', 'G3+Bb3+D4:2 E3+A3+C#4:2', 'E3+A3+C#4:4') },
-      { inst: 'bass', vol: 0.21, notes: J(rep('D2:0.5 D2:0.5 F2:0.5 D2:0.5 Ab2:0.5 D2:0.5 G2:0.5 F2:0.5', 6).replace(/F2:0.5 D2:0.5 D2/g, 'F2:0.5 | D2:0.5 D2').replace(/F2:0.5 D2:0.5 D2:0.5 F2/g, 'F2:0.5 D2:0.5 D2:0.5 F2'), 'A1:0.5 A1:0.5 C#2:0.5 A1:0.5 E2:0.5 A1:0.5 G2:0.5 E2:0.5', 'A1:0.5 A1:0.5 A1:0.5 A1:0.5 A1:1 A2:1', rep('F2:0.5', 8), rep('C2:0.5', 8), rep('Bb1:0.5', 8), rep('A1:0.5', 8), rep('D2:0.5', 8), rep('Bb1:0.5', 8), rep('G1:0.5', 4) + ' ' + rep('A1:0.5', 4), 'A1:0.5 A1:0.5 A1:0.5 A1:0.5 A1:1 A2:1') },
-      { inst: 'kick', vol: 0.2, notes: rep('C2:1 C2:1 C2:0.5 C2:0.5 C2:1', 16) },
-      { inst: 'snare', vol: 0.09, notes: rep('-:1 C4:1 -:1 C4:0.5 C4:0.5', 16) },
-      { inst: 'timp', vol: 0.15, notes: J(rep(R(4), 7).replace(/ /g, ' | '), 'A1:0.5 A1:0.5 A1:0.5 A1:0.5 A1:1 A1:1', 'F2:1 -:3', '-:4', 'Bb1:1 -:3', 'A1:1 -:2 A1:1', 'D2:1 -:3', '-:4', 'G1:1 -:1 A1:1 -:1', 'A1:0.5 A1:0.5 A1:0.5 A1:0.5 A1:1 A1:1') },
-    ],
-  },
+  final: score({ bpm: 84, meter: 4, noCombat: true, voices: orq('oca', 'reed', 'clar', 'horn', 'vln', 'str', 'harp', 'cel', 'bass', 'timp', 'cym'), parts: [
+    { bars: 8, name: 'A', oca: mA, clar: [kA, 0.7], harp: harp(cA, 'roll'), str: [pad(cA), 0.5], bass: bass(cA) },
+    { bars: 8, name: 'B', reed: mBend, cel: echo, harp: harp(cBend), str: pad(cBend), bass: bass(cBend, 'two') },
+    fullA3,
+  ] }),
+  // El cuento del principio: el brote en celesta, como una caja de música; a la segunda vuelta entra la cuerda.
+  cuento: score({ bpm: 96, meter: 3, noCombat: true, voices: orq('cel', 'clar', 'harp', 'str', 'bass'), parts: [
+    { bars: 16, cel: [mV, 2], harp: [harp(cV, 'roll'), 0.8] },
+    { bars: 16, cel: [mV, 2], clar: [guide(cV), 0.7], harp: harp(cV), str: [pad(cV), 0.8], bass: [bass(cV, 'waltz'), 0.7] },
+  ] }),
+  // El Claro: casa. Vals con pellizcos; el brote en ocarina, la hoja de puente en el clarinete y vuelta con la cuerda.
+  claro: zone({ bpm: 120, meter: 3, voices: orq('oca', 'clar', 'reed', 'pizz', 'harp', 'str', 'bass', 'wood'), parts: [
+    { bars: 16, name: 'A', oca: mV, pizz: pizz(cV, 'oompah'), harp: [harp(cV), 0.6], bass: bass(cV, 'waltz'), wood: rep('-:1 A5:1_ A5:1_', 16) },
+    { bars: 16, name: 'B', clar: mVB, str: pad(cVB), harp: harp(cVB), bass: bass(cVB) },
+    { bars: 16, name: 'A2', oca: mV2, reed: [guide(cV2), 0.6], pizz: pizz(cV2, 'oompah'), str: [pad(cV2), 0.6], harp: [harp(cV2), 0.6], bass: bass(cV2, 'waltz'), wood: rep('-:1 A5:1_ A5:1_', 16) },
+  ] }),
+  // El Arroyo: re dórico (el si natural del brote), arpa que corre y un puente bVI-bVII-i que acaba en dominante.
+  arroyo: zone({ bpm: 118, meter: 4, voices: orq('oca', 'reed', 'clar', 'harp', 'pizz', 'str', 'bass', 'shaker', 'wood'), parts: [
+    { bars: 8, name: 'A', oca: mAr, harp: harp(cAr), bass: bass(cAr, 'dotted'), shaker: shk(8) },
+    { bars: 8, name: 'A2', oca: mAr, clar: [tr(mAr, -12), 0.6], harp: harp(cAr), pizz: pizz(cAr), bass: bass(cAr, 'dotted'), shaker: shk(8), wood: rep('-:1 E5:1 -:1 E5:0.5 A5:0.5', 8) },
+    { bars: 8, name: 'B', reed: mArB, str: pad(cArB), harp: harp(cArB), bass: bass(cArB, 'dotted'), shaker: shk(8) },
+    { bars: 8, name: 'A3', oca: mAr, clar: [guide(cAr), 0.7], str: [pad(cAr), 0.6], harp: harp(cAr), pizz: pizz(cAr), bass: bass(cAr, 'walk'), shaker: shk(8), wood: rep('-:1 E5:1 -:1 E5:0.5 A5:0.5', 8) },
+  ] }),
+  // La Hondonada: la mixolidio a galope, con la caña haciendo de violín de pueblo.
+  hondonada: zone({ bpm: 140, meter: 4, voices: orq('reed', 'oca', 'clar', 'pizz', 'str', 'bass', 'wood', 'kick', 'snare'), parts: [
+    { bars: 8, name: 'A', reed: mHo, pizz: pizz(cHo), bass: bass(cHo, 'gallop'), wood: rep('E5:0.5 E5:0.25_ E5:0.25_', 32), kick: rep('C2:1 -:1', 16) },
+    { bars: 8, name: 'A2', reed: mHo, clar: [tr(mHo, -12), 0.7], pizz: pizz(cHo), bass: bass(cHo, 'gallop'), wood: rep('E5:0.5 E5:0.25_ E5:0.25_', 32), kick: rep('C2:1 -:1', 16), snare: rep('-:1 C4:1', 16) },
+    { bars: 8, name: 'B', oca: mHoB, str: pad(cHoB), pizz: pizz(cHoB), bass: bass(cHoB, 'dotted'), wood: rep('E5:0.5 E5:0.25_ E5:0.25_', 32), kick: rep('C2:1 -:1', 16) },
+    { bars: 8, name: 'A3', reed: mHo, oca: [guide(cHo, 72), 0.6], pizz: pizz(cHo), str: [pad(cHo), 0.6], bass: bass(cHo, 'gallop'), wood: rep('E5:0.5 E5:0.25_ E5:0.25_', 32), kick: rep('C2:1 -:1', 16), snare: rep('-:1 C4:1', 16) },
+  ] }),
+  // El Helechal: mi lidio. El II sobre pedal de tónica deja el la sostenido flotando; celesta que gotea.
+  helechal: zone({ bpm: 92, meter: 4, voices: orq('oca', 'clar', 'cel', 'harp', 'str', 'bass'), parts: [
+    { bars: 8, name: 'A', oca: mHe, cel: harp(cHe, 'arp', { lo: 59 }), str: [pad(cHe), 0.8], bass: bass(cHe) },
+    { bars: 8, name: 'B', clar: mHeB, cel: glit(cHeB), harp: harp(cHeB), str: pad(cHeB), bass: bass(cHeB, 'two') },
+    { bars: 8, name: 'A2', oca: mHe, clar: [guide(cHe), 0.6], cel: harp(cHe, 'arp', { lo: 59 }), harp: [harp(cHe, 'roll'), 0.8], str: pad(cHe), bass: bass(cHe) },
+  ] }),
+  // La Charca: vals cómico en fa, con picados, un F7 que tuerce al IV y su iv menor.
+  charca: zone({ bpm: 100, meter: 3, voices: orq('oca', 'clar', 'pizz', 'str', 'harp', 'bass', 'wood'), parts: [
+    { bars: 16, name: 'A', oca: mCh, pizz: pizz(cCh, 'oompah'), bass: bass(cCh, 'waltz'), wood: rep('-:2 C6:0.5 G5:0.5_', 16) },
+    { bars: 8, name: 'B', clar: mChB, str: pad(cChB), harp: harp(cChB, 'roll'), bass: bass(cChB, 'waltz') },
+    { bars: 16, name: 'A2', oca: mCh, clar: [guide(cCh), 0.6], pizz: pizz(cCh, 'oompah'), harp: [harp(cCh), 0.5], bass: bass(cCh, 'waltz'), wood: rep('-:2 C6:0.5 G5:0.5_', 16) },
+  ] }),
+  // La Madriguera: do menor con el bajo bajando; el brote en menor y por lo bajo, y una napolitana en el puente.
+  madriguera: zone({ bpm: 76, meter: 4, voices: orq('reed', 'clar', 'mal', 'str', 'bass', 'timp'), parts: [
+    { bars: 8, name: 'A', reed: mMa, mal: harp(cMa, 'arp', { lo: 48 }), str: [pad(cMa, { lo: 51 }), 0.8], bass: bass(cMa), timp: rep('C2:3_ C2:1 -:4', 4) },
+    { bars: 8, name: 'B', clar: mMaB, mal: harp(cMaB, 'arp', { lo: 48 }), str: pad(cMaB, { lo: 51 }), bass: bass(cMaB, 'two'), timp: rep('-:4 G1:2_ G1:2', 4) },
+  ] }),
+  // El Tocón: re frigio en cinco. El brote entra torcido y con miedo; en el puente, la trompa roe (re-mib-re).
+  tocon: zone({ bpm: 86, meter: 5, voices: orq('reed', 'horn', 'mal', 'str', 'bass', 'wood', 'timp'), parts: [
+    { bars: 8, name: 'A', reed: mTo, mal: harp(cTo, 'arp', { lo: 50 }), str: [pad(cTo, { lo: 50 }), 0.8], bass: bass(cTo), wood: rep('-:2 D5:0.5 D5:0.5_ -:2', 8), timp: rep('D2:5 -:10 D2:3_ A1:2', 2) },
+    { bars: 4, name: 'B', horn: mToB, mal: harp(cToB, 'arp', { lo: 50 }), str: pad(cToB, { lo: 50 }), bass: bass(cToB), timp: 'Bb1:5 G1:5 E2:5 A1:1 A1:1 A1:1 A1:1^ A1:1^' },
+  ] }),
+  // La jefa: re menor con segunda frigia y tritono; y a mitad de pelea la trompa canta el brote en fa mayor.
+  jefa: score({ bpm: 158, meter: 4, noCombat: true, voices: orq('reed', 'horn', 'pizz', 'str', 'bass', 'kick', 'snare', 'timp', 'cym'), parts: [
+    { bars: 8, name: 'A', reed: mJe, pizz: pizz(cJe, 'stab'), bass: bass(cJe, 'pulse'), kick: dK, snare: dS },
+    { bars: 8, name: 'A2', reed: mJe, horn: 'D3:3 -:1 | -:4 | D3:3 -:1 | -:4 | G3:3 -:1 | -:4 | A2:4 | A2:3 -:1', pizz: pizz(cJe, 'stab'), str: [pad(cJe, { lo: 50 }), 0.7], bass: bass(cJe, 'pulse'), kick: dK, snare: dS, timp: '-:28 A1:0.5 A1:0.5 A1:0.5 A1:0.5 A1:1^ A1:1^' },
+    { bars: 8, name: 'B', horn: mJeB, str: pad(cJeB), bass: bass(cJeB, 'pulse'), kick: dK, snare: dS, cym: 'C4:4 -:28', timp: 'F2:1 -:11 A1:1 -:3 Bb1:1 -:7 G1:1 -:3 A1:0.5 A1:0.5 A1:0.5 A1:0.5 A1:1^ A1:1^' },
+  ] }),
 };
 
 // Fanfarrias. Mientras suenan, la música se calla y espera.
 export const JINGLES = {
   // objeto grande: el brote sube, cuarto y quinto grado, y arriba la tónica con su brillo de celesta
   item: { bpm: 132, tracks: [
-    { inst: 'ocarina', vol: 0.22, notes: 'G5:0.5 B5:0.5 D6:0.5 E6:0.5 D6:1 C6:0.5 E6:0.5 D6:0.5 F#6:0.5 G6:4' },
-    { inst: 'horn', vol: 0.24, notes: 'D4:0.5 G4:0.5 B4:0.5 C5:0.5 B4:1 G4:0.5 C5:0.5 A4:0.5 D5:0.5 B4:4' },
-    { inst: 'strings', vol: 0.2, notes: 'G3+B3+D4:3 C4+E4+G4:1 D4+F#4+A4:1 G3+B3+D4+G4:4' },
-    { inst: 'harp', vol: 0.2, notes: 'G2:0.5 D3:0.5 G3:0.5 B3:0.5 D4:1 C3:0.5 G3:0.5 D3:0.5 A3:0.5 G2+D3+G3+B3:4' },
-    { inst: 'celesta', vol: 0.16, notes: '-:5 G5:0.25 B5:0.25 D6:0.25 G6:0.25 B6:0.25 G6:0.25 D6:0.25 B5:0.25 G6:2' },
-    { inst: 'bass', vol: 0.24, notes: 'G2:3 C3:1 D3:1 G2:4' }, { inst: 'timp', vol: 0.24, notes: 'G2:3 C3:1 D3:1 G2:4' }] },
+    { inst: 'ocarina', vol: 0.22, notes: 'G5:0.5 B5:0.5 D6:0.5 E6:0.5 D6:1 Eb6:1.5 D6:0.5 F6:1 G6:4' },
+    { inst: 'horn', vol: 0.24, notes: 'B3:0.5 D4:0.5 G4:1 B4:1 Bb4:2 C5:1 D5:4' },
+    { inst: 'strings', vol: 0.2, notes: 'G3+B3+D4:3 G3+Bb3+Eb4:2 A3+C4+F4:1 G3+B3+D4+G4:4' },
+    { inst: 'harp', vol: 0.2, notes: 'G2:0.5 D3:0.5 G3:0.5 B3:0.5 D4:1 Eb3:0.5 Bb3:0.5 Eb4:0.5 G4:0.5 F3:0.5 C4:0.5 G2+D3+G3+B3:4' },
+    { inst: 'celesta', vol: 0.16, notes: '-:6 G5:0.25 B5:0.25 D6:0.25 G6:0.25 B6:0.25 G6:0.25 D6:0.25 B5:0.25 G6:2' },
+    { inst: 'bass', vol: 0.24, notes: 'G2:3 Eb2:2 F2:1 G2:4' }, { inst: 'timp', vol: 0.24, notes: 'G2:3 Eb2:2 F2:0.5 F2:0.5 G2:4' }, { inst: 'cym', vol: 0.12, notes: '-:6 C4:4' }] },
   // la Marcescente: primero su motivo, colgado; luego el brote lo recoge
   leaf: { bpm: 116, tracks: [
     { inst: 'reed', vol: 0.24, notes: 'D5:1 C5:0.5 B4:0.5 A4:2 -:6' },
@@ -205,9 +166,9 @@ export const JINGLES = {
   boss: { bpm: 100, tracks: [{ inst: 'strings', vol: 0.24, notes: 'D2+Ab2+D3:2 Eb2+A2+Eb3:2.5' }, { inst: 'horn', vol: 0.24, notes: 'D3:1 Eb3:0.5 D3:0.5 Eb3:2.5' }, { inst: 'timp', vol: 0.3, notes: 'D2:2 D2:0.5 D2:2' }] },
   // victoria: el brote entero, en trompa, con todo detrás
   win: { bpm: 132, tracks: [
-    { inst: 'horn', vol: 0.26, notes: 'G4:0.5 B4:0.5 D5:1.5 E5:0.5 D5:1 G5:1 F#5:0.5 E5:0.5 D5:1 B4:1 C5:1 E5:1 D5:1 F#5:1 G5:4' }, { inst: 'ocarina', vol: 0.18, notes: 'B4:0.5 D5:0.5 G5:1.5 G5:0.5 G5:1 B5:1 A5:0.5 G5:0.5 G5:1 D5:1 E5:1 G5:1 F#5:1 A5:1 B5:4' },
-    { inst: 'strings', vol: 0.2, notes: 'G3+B3+D4:4 G3+B3+D4:2 E3+G3+B3:2 E3+G3+C4:2 F#3+A3+D4:2 G3+B3+D4+G4:4' }, { inst: 'harp', vol: 0.18, notes: 'G2:0.5 D3:0.5 G3:0.5 B3:0.5 D4:0.5 B3:0.5 G3:0.5 D3:0.5 G2:0.5 D3:0.5 G3:0.5 B3:0.5 E3:0.5 B3:0.5 E4:0.5 G4:0.5 C3:0.5 G3:0.5 C4:0.5 E4:0.5 D3:0.5 A3:0.5 D4:0.5 F#4:0.5 G2+D3+G3+B3+D4:4' },
-    { inst: 'celesta', vol: 0.15, notes: '-:12 G5:0.25 B5:0.25 D6:0.25 G6:0.25 B6:0.25 G6:0.25 D6:0.25 B5:0.25 G6:2' }, { inst: 'bass', vol: 0.24, notes: 'G2:4 G2:2 E2:2 C3:2 D3:2 G2:4' }, { inst: 'timp', vol: 0.24, notes: 'G2:1 -:3 G2:1 -:1 E2:1 -:1 C3:1 -:1 D3:0.5 D3:0.5 D3:1 G2:4' }] },
+    { inst: 'horn', vol: 0.26, notes: 'G4:0.5 B4:0.5 D5:1.5 E5:0.5 D5:1 G5:1 F#5:0.5 E5:0.5 D5:1 B4:1 Eb5:1 G5:1 F5:1 A5:1 G5:4' }, { inst: 'ocarina', vol: 0.18, notes: 'B4:0.5 D5:0.5 G5:1.5 G5:0.5 G5:1 B5:1 A5:0.5 G5:0.5 G5:1 D5:1 G5:1 Bb5:1 A5:1 C6:1 B5:4' },
+    { inst: 'strings', vol: 0.2, notes: 'G3+B3+D4:4 G3+B3+D4:2 E3+G3+B3:2 G3+Bb3+Eb4:2 A3+C4+F4:2 G3+B3+D4+G4:4' }, { inst: 'harp', vol: 0.18, notes: 'G2:0.5 D3:0.5 G3:0.5 B3:0.5 D4:0.5 B3:0.5 G3:0.5 D3:0.5 G2:0.5 D3:0.5 G3:0.5 B3:0.5 E3:0.5 B3:0.5 E4:0.5 G4:0.5 Eb3:0.5 Bb3:0.5 Eb4:0.5 G4:0.5 F3:0.5 C4:0.5 F4:0.5 A4:0.5 G2+D3+G3+B3+D4:4' },
+    { inst: 'celesta', vol: 0.15, notes: '-:12 G5:0.25 B5:0.25 D6:0.25 G6:0.25 B6:0.25 G6:0.25 D6:0.25 B5:0.25 G6:2' }, { inst: 'bass', vol: 0.24, notes: 'G2:4 G2:2 E2:2 Eb2:2 F2:2 G2:4' }, { inst: 'timp', vol: 0.24, notes: 'G2:1 -:3 G2:1 -:1 E2:1 -:1 Eb2:1 -:1 F2:0.5 F2:0.5 F2:1 G2:4' }, { inst: 'cym', vol: 0.12, notes: '-:12 C4:4' }] },
   // caer: la hoja baja y se queda en una quinta hueca
   down: { bpm: 80, tracks: [{ inst: 'reed', vol: 0.2, notes: 'D5:1 C5:1 Bb4:1 A4:3' }, { inst: 'strings', vol: 0.16, notes: 'G3+Bb3+D4:3 D3+A3:3' }, { inst: 'celesta', vol: 0.1, notes: '-:3 A5:0.5 D5:0.5 A4:2' }] },
   // citas que asoman por encima de la música

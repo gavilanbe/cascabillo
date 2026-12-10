@@ -5,13 +5,15 @@ export function freq(name) {
   const n = SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (parseInt(m[3], 10) + 1) * 12;
   return 440 * Math.pow(2, (n - 69) / 12);
 }
-// "C4:1 E4+G4:0.5 -:1" -> [{f:[..], d, t}]
-function parse(str) {
+// "C4:1 E4+G4:0.5 -:1". Además: "(B4)C5:1" apoyatura, "^" acento, "_" suave, "." picado, "~" ligado, "@0.8" intensidad, "1/3" tresillos.
+const PERC = { kick: 1, snare: 1, shaker: 1, wood: 1, timp: 1, cym: 1 };
+export function parse(str) {
   const out = []; let t = 0;
   for (const tok of str.trim().split(/\s+/)) {
     if (tok === '|' || !tok) continue;
-    const [n, d] = tok.split(':'); const dur = parseFloat(d);
-    if (n !== '-') out.push({ f: n.split('+').map(freq), d: dur, t });
+    const m = /^(?:\(([^)]+)\))?([^:]+):(\d*\.?\d+)(?:\/(\d+))?([\^_.~]*)(?:@(\d*\.?\d+))?$/.exec(tok); if (!m) throw new Error('nota: ' + tok);
+    const dur = parseFloat(m[3]) / (m[4] ? +m[4] : 1), fl = m[5];
+    if (m[2] !== '-') out.push({ f: m[2].split('+').map(freq), d: dur, t, g: m[1] ? freq(m[1]) : 0, v: (m[6] ? +m[6] : 1) * (fl.includes('^') ? 1.3 : fl.includes('_') ? 0.7 : 1), art: fl.includes('.') ? 0.5 : fl.includes('~') ? 1.04 : 0.94 });
     t += dur;
   }
   return { notes: out, len: t };
@@ -124,6 +126,14 @@ export class Audio {
     } else if (inst === 'wood') {      // caja china: madera contra madera
       const o = osc('sine', f), o2 = osc('sine', f * 1.51), g2 = c.createGain(); g2.gain.value = 0.5; o.connect(g); o2.connect(g2); g2.connect(g);
       g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07); end([o, o2], t + 0.09);
+    } else if (inst === 'clar') {      // clarinete: hueco y redondo
+      const o = osc('square', f), o2 = osc('sine', f), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(4200, f * 3.2); lp.Q.value = 0.5;
+      const lfo = osc('sine', 5.1), lg = c.createGain(); lg.gain.setValueAtTime(0, t); lg.gain.setValueAtTime(0, t + Math.min(0.25, d * 0.5)); lg.gain.linearRampToValueAtTime(f * 0.005, t + Math.min(0.6, d)); lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+      o.connect(lp); o2.connect(lp); lp.connect(g); const v = vol * 0.34;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.04); g.gain.setValueAtTime(v, t + Math.max(0.05, d - 0.04)); g.gain.linearRampToValueAtTime(0, t + d + 0.09); end([o, o2, lfo], t + d + 0.12);
+    } else if (inst === 'cym') {       // platillo suspendido: crece y se abre
+      const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.setValueAtTime(2500, t); hp.frequency.linearRampToValueAtTime(5200, t + d);
+      s.connect(hp); hp.connect(g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 0.5, t + Math.min(0.5, d * 0.3)); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.8); s.start(t, Math.random()); s.stop(t + d + 0.85);
     } else if (inst === 'kick') {
       const o = osc('sine', 120); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
       o.connect(g); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22); end([o], t + 0.25);
@@ -143,7 +153,7 @@ export class Audio {
     this.song = null; if (!song) return;
     const gain = c.createGain(); gain.gain.value = 1; gain.connect(this.music); gain.connect(this.rev);
     const spb = 60 / song.bpm;
-    this.song = { def: song, gain, spb, start: now + 0.15 + (this.songWas ? fade * 0.6 : 0), tracks: song.tracks.map((tr) => { const p = parse(tr.notes), lf = song.loopFrom || 0; let first = p.notes.findIndex((n) => n.t >= lf - 1e-6); if (first < 0) first = 0; return Object.assign({ next: 0, loop: 0, first: lf ? first : 0 }, p, { inst: tr.inst, vol: tr.vol }); }) };
+    this.song = { def: song, gain, spb, start: now + 0.15 + (this.songWas ? fade * 0.6 : 0), tracks: song.tracks.map((tr) => { const p = parse(tr.notes), lf = song.loopFrom || 0; let first = p.notes.findIndex((n) => n.t >= lf - 1e-6); if (first < 0) first = 0; let out = gain; if (tr.pan && c.createStereoPanner) { out = c.createStereoPanner(); out.pan.value = tr.pan; out.connect(gain); } return Object.assign({ next: 0, loop: 0, first: lf ? first : 0 }, p, { inst: tr.inst, vol: tr.vol, out }); }) };
     this.songWas = true;
   }
   schedule() {
@@ -165,7 +175,11 @@ export class Audio {
         const n = tr.notes[tr.next], lf = s.def.loopFrom || 0, t = s.start + (tr.loop ? tr.len + (tr.loop - 1) * (tr.len - lf) + n.t - lf : n.t) * s.spb;
         if (t > horizon) break;
         if (s.def.once && tr.loop > 0) break;
-        if (t > c.currentTime - 0.05) for (const f of n.f) this.note(tr.inst, f, Math.max(t, c.currentTime), n.d * s.spb * 0.96, tr.vol, s.gain);
+        if (t > c.currentTime - 0.05) {
+          const now = c.currentTime, bt = n.t % (s.def.meter || 4), acc = bt < 1e-3 ? 1.1 : (bt % 1 < 1e-3 ? 1 : 0.93), v = tr.vol * n.v * acc * (0.94 + Math.random() * 0.1), hz = PERC[tr.inst] ? 0 : (Math.random() - 0.5) * 0.014;
+          if (n.g && t - 0.075 > now) this.note(tr.inst, n.g, t - 0.075, 0.07, v * 0.8, tr.out);
+          for (const f of n.f) this.note(tr.inst, f, Math.max(t + hz, now), n.d * s.spb * n.art, v, tr.out);
+        }
         tr.next++; if (tr.next >= tr.notes.length) { tr.next = tr.first || 0; tr.loop++; }
       }
     }
@@ -173,7 +187,7 @@ export class Audio {
   // Fanfarria: la música se calla del todo, suena la frase entera y la música vuelve por donde iba.
   jingle(def, o = {}) {
     const c = this.ctx; if (!c) return 0; const spb = 60 / def.bpm, t0 = c.currentTime + (o.over ? 0.03 : 0.09); let len = 0;
-    for (const tr of def.tracks) { const p = parse(tr.notes); len = Math.max(len, p.len); for (const n of p.notes) for (const f of n.f) this.note(tr.inst, f, t0 + n.t * spb, n.d * spb, tr.vol * (o.vol ?? 1), this.jing); }
+    for (const tr of def.tracks) { const p = parse(tr.notes); len = Math.max(len, p.len); for (const n of p.notes) { const v = tr.vol * n.v * (o.vol ?? 1); if (n.g) this.note(tr.inst, n.g, t0 + n.t * spb - 0.07, 0.07, v * 0.8, this.jing); for (const f of n.f) this.note(tr.inst, f, t0 + n.t * spb, n.d * spb * (n.art < 0.9 ? n.art : 1), v, this.jing); } }
     if (!o.over) { if (this.song) { const g = this.song.gain.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(0, c.currentTime, 0.025); } this.holdUntil = Math.max(this.holdUntil || 0, t0 + len * spb + (def.tail ?? 0.35)); this.holdLast = c.currentTime; }
     return len * spb;
   }
