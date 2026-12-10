@@ -8,9 +8,10 @@ import { M4 } from './math.js';
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUV; layout(location=2) in vec3 aNrm; layout(location=3) in vec4 aCol;
 uniform mat4 uVP, uM; uniform vec3 uEye; uniform float uSway, uTime;
-out vec2 vUV; out vec4 vCol; out vec3 vN; out vec3 vW; out float vDist;
+out vec2 vUV; out vec4 vCol; out vec3 vN; out vec3 vW; out float vDist; out float vT;
 void main(){
-  vec4 w = uM * vec4(aPos, 1.0);
+  vec4 w = uM * vec4(aPos, 1.0); vT = uTime;
+  if (uSway < 0.0) w.y += sin(uTime * 1.5 + w.x * 0.8 + w.z * 0.6) * uSway;   // oleaje
   if (uSway > 0.0) {
     float k = uSway * aCol.a;
     w.x += sin(uTime * 1.7 + w.x * 0.9 + w.z * 0.6) * k;
@@ -28,6 +29,7 @@ uniform int uMode; uniform bool uHasT1, uClamp;
 uniform vec4 uTint; uniform vec3 uTint1; uniform vec4 uPan; uniform vec2 uUVs;
 uniform float uCut, uLit, uFlashA, uFogK; uniform vec3 uFlash;
 uniform vec3 uFogC, uFogP, uAmb, uLDir, uLCol, uEye;
+in float vT;
 out vec4 o;
 vec4 fetch(sampler2D t, ivec2 p, ivec2 sz){
   if (uClamp) p = clamp(p, ivec2(0), sz - 1); else p = ivec2(mod(vec2(p), vec2(sz)));
@@ -59,11 +61,19 @@ void main(){
   } else if (uMode == 1) {
     float a = texture(uT0, vUV * uUVs.x + uPan.xy).r, b = texture(uT1, vUV * uUVs.y + uPan.zw).r;
     float ca = a * b;
-    rgb = mix(uTint.rgb * 0.85, uTint1, smoothstep(0.15, 0.75, ca) * 0.6);
+    float sh = clamp((1.0 - vCol.a) * 2.0, 0.0, 1.0);                       // 1 en la orilla, 0 agua adentro
+    float fr = pow(1.0 - abs(normalize(vW - uEye).y), 2.5);                  // a ras de agua refleja el cielo
+    rgb = mix(uTint.rgb * 0.72, uTint.rgb * 1.0, sh * 0.7);
+    rgb = mix(rgb, uTint1, smoothstep(0.15, 0.75, ca) * 0.6);
+    rgb = mix(rgb, uTint1 * 1.12, fr * 0.5);
     float foam = smoothstep(0.62, 0.92, ca);
-    rgb += foam * 0.22;
+    float lap = sin(vT * 1.7 + (vW.x - vW.z) * 1.1) * 0.5 + 0.5;            // la orilla respira
+    float edge = smoothstep(0.8 - lap * 0.1, 0.98, sh + (b - 0.5) * 0.28);
+    float gl = smoothstep(0.9, 0.99, a * texture(uT1, vUV * uUVs.y * 1.9 - uPan.zw * 1.4).r * 1.5) * (0.3 + fr);
+    rgb += foam * 0.2 + gl * 0.4;
+    rgb = mix(rgb, uTint1 * 1.2 + 0.06, edge * 0.7);
     rgb *= vCol.rgb * 2.0;
-    al = clamp(uTint.a * vCol.a * (0.8 + foam * 0.5), 0.0, 1.0);
+    al = clamp(uTint.a * vCol.a * (0.8 + foam * 0.5) + edge * 0.45 + gl * 0.2, 0.0, 1.0);
   } else if (uMode == 2) {
     vec3 r = reflect(normalize(vW - uEye), normalize(vN));
     vec2 ruv = vec2(r.x * 0.5 + 0.5, 0.5 - r.y * 0.5);

@@ -42,12 +42,13 @@ export function makeMaterials(T) {
     grass: m({ t0: T.grass, t1: T.moss }), path: m({ t0: T.grass, t1: T.dirt }), bed: m({ t0: T.riverbed }),
     rockTop: m({ t0: T.rockTop }), rock: m({ t0: T.rock }), bark: m({ t0: T.bark }), root: m({ t0: T.root }), rings: m({ t0: T.rings, clamp: true }), ringsBig: m({ t0: T.ringsBig, clamp: true }),
     woodFloor: m({ t0: T.woodFloor, t1: T.resin }), woodPath: m({ t0: T.woodFloor, t1: T.dirt }), woodTop: m({ t0: T.woodTop }), woodWall: m({ t0: T.woodWall }),
+    leafMass: m({ t0: T.leafMass, sway: 0.07 }),
     leaves: m({ t0: T.leaves, blend: 'cutout', cut: 0.5, sway: 0.12 }), autumn: m({ t0: T.autumn, blend: 'cutout', cut: 0.5, sway: 0.12 }),
     tuft: m({ t0: T.tuft, blend: 'cutout', cut: 0.5, sway: 0.09 }), fern: m({ t0: T.fern, blend: 'cutout', cut: 0.5, sway: 0.07 }),
     bramble: m({ t0: T.bramble, blend: 'cutout', cut: 0.5 }), litter: m({ t0: T.leafbit, blend: 'cutout', cut: 0.5, clamp: true }),
     farTrunks: m({ t0: T.farTrunks, fogK: 0.75 }), farTops: m({ t0: T.farTops, blend: 'cutout', cut: 0.5, fogK: 0.8, sway: 0.1 }),
     sky: m({ t0: T.sky, mode: 3, blend: 'sky' }), skyDusk: m({ t0: T.skyDusk, mode: 3, blend: 'sky' }), skyDark: m({ t0: T.skyDark, mode: 3, blend: 'sky' }),
-    water: m({ t0: T.waterA, t1: T.waterB, mode: 1, blend: 'blend', tint: [0.25, 0.5, 0.5, 0.76], tint1: [0.6, 0.86, 0.82], pan: [0.021, 0.013, -0.012, 0.027], uvs: [1, 1.7], order: 1 }),
+    water: m({ t0: T.waterA, t1: T.waterB, mode: 1, blend: 'blend', sway: -0.045, tint: [0.25, 0.5, 0.5, 0.76], tint1: [0.6, 0.86, 0.82], pan: [0.021, 0.013, -0.012, 0.027], uvs: [1, 1.7], order: 1 }),
     resin: m({ t0: T.waterA, t1: T.waterB, mode: 1, blend: 'blend', tint: [0.95, 0.6, 0.12, 0.9], tint1: [0.9, 0.7, 0.3], pan: [0.006, 0.004, -0.004, 0.007], uvs: [1, 1.7], order: 1 }),
     fall: m({ t0: T.fall, t1: T.waterB, mode: 1, blend: 'blend', tint: [0.62, 0.84, 0.88, 0.9], tint1: [0.95, 1, 1], pan: [0, -0.55, 0.02, -0.33], uvs: [1, 0.7], order: 2 }),
     rays: m({ t0: T.rays, mode: 4, blend: 'add', tint: [1, 0.95, 0.7, 0.3], pan: [0.012, 0, 0, 0], fogK: 0, order: 5 }),
@@ -271,7 +272,7 @@ export const props = {
       color: (px, py) => { const c = shade(clamp(0.18 + py / 9, 0.1, 0.62)); if (py < 1.6) { c[1] += 0.1 * (1 - py / 1.6); } return c; } });
     for (let k = 0; k < 5; k++) { // ramas con hojas, altas
       const a = rnd() * TAU, hy = 7 + rnd() * 8, l = 3 + rnd() * 3, cx = x + Math.cos(a) * (R + l * 0.5), cz = z + Math.sin(a) * (R + l * 0.5);
-      leafBlob(set('leaves'), cx, y + hy, cz, 2.6 + rnd() * 1.6, rnd);
+      leafClump(set, cx, y + hy, cz, 2.6 + rnd() * 1.6, rnd, k % 2 ? 'green' : 'olive');
     }
   },
   oak(set, x, y, z, rnd) { // la Encina madre
@@ -284,7 +285,15 @@ export const props = {
       const p0 = [x + c * R * 0.95, y + 2.2, z + s * R * 0.95], p1 = [x + c * (R + l * 0.45), y + 1.5 + rnd() * 0.5, z + s * (R + l * 0.45)], p2 = [x + c * (R + l * 0.8), y + 0.45, z + s * (R + l * 0.8)], p3 = [x + c * (R + l), y - 0.5, z + s * (R + l)];
       tube(set('root'), [p0, p1, p2, p3], (t) => lerp(1.0, 0.3, t), 6, { uRep: 2, vRep: 3, color: (t, nx, ny) => shade(0.3 + 0.4 * ny) });
     }
-    for (let k = 0; k < 16; k++) { const a = rnd() * TAU, d = 3 + rnd() * 11, hy = 11 + rnd() * 9; leafBlob(set(k % 3 ? 'autumn' : 'leaves'), x + Math.cos(a) * d, y + hy, z + Math.sin(a) * d, 3.5 + rnd() * 2.5, rnd); }
+    // la copa: una cúpula grande arriba, un anillo de masas medianas y otro más bajo y abierto, cada una en su rama
+    const KINDS = ['olive', 'gold', 'olive', 'rust', 'gold', 'green'];
+    leafClump(set, x, y + 25.5, z, 10, rnd, 'olive'); leafClump(set, x + 3, y + 29, z - 2, 6.5, rnd, 'gold');
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + rnd() * 0.3, d = 9.5 + rnd() * 2.5, hy = 17.5 + rnd() * 3, S2 = 5.4 + rnd() * 1.4, bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d;
+      tube(set('bark'), [[x + Math.cos(a) * R * 0.7, y + hy - 5, z + Math.sin(a) * R * 0.7], [x + Math.cos(a) * d * 0.6, y + hy - 2.2, z + Math.sin(a) * d * 0.6], [bx, y + hy - 0.5, bz]], (t) => lerp(1.5, 0.5, t), 6, { uRep: 2, vRep: 3 });
+      leafClump(set, bx, y + hy, bz, S2, rnd, KINDS[k % 6]); }
+    for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + 0.4 + rnd() * 0.3, d = 14.5 + rnd() * 2.5, hy = 12 + rnd() * 2.2, S2 = 3.4 + rnd() * 1.1, bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d;
+      tube(set('bark'), [[x + Math.cos(a) * R * 0.8, y + hy - 3, z + Math.sin(a) * R * 0.8], [x + Math.cos(a) * d * 0.55, y + hy - 0.6, z + Math.sin(a) * d * 0.55], [bx, y + hy - 0.4, bz]], (t) => lerp(0.9, 0.28, t), 5, { uRep: 2, vRep: 3 });
+      leafClump(set, bx, y + hy, bz, S2, rnd, KINDS[(k + 3) % 6]); }
     // la rama baja de la que cuelga la hoja
     tube(set('bark'), [[x - 3.5, y + 7, z - 3.2], [x - 8, y + 6.3, z - 8], [x - 12, y + 5, z - 12.5], [x - 14.5, y + 3.9, z - 15.5]], (t) => lerp(0.75, 0.12, t), 6, { uRep: 2, vRep: 4 });
   },
@@ -340,6 +349,21 @@ export const props = {
     for (let k = 0; k < 6; k++) { const a = 0.35 + k * 0.5 + rnd() * 0.2, c = Math.cos(a), s = Math.sin(a); props.rootArc(set, x + c * R, y + 1.5, z + s * R, x + c * (R + 4.5), y - 0.6, z + s * (R + 4.5), 0.6, 0.5, 'bark'); }
   },
 };
+// Copa con volumen: una masa opaca y abollada (oscura por debajo, clara por arriba) con un fleco
+// de hojas recortadas alrededor que le rompe la silueta.
+const HUES = { green: [[0.3, 0.52, 0.2], 'leaves'], olive: [[0.44, 0.56, 0.18], 'leaves'], gold: [[0.8, 0.62, 0.16], 'autumn'], rust: [[0.78, 0.4, 0.14], 'autumn'] };
+function leafClump(set, x, y, z, S, rnd, kind = 'green') {
+  const [hue, fr] = HUES[kind], sy = 0.6 + rnd() * 0.14, sd = rnd() * 100, ph = rnd() * TAU, H = S * sy;
+  set('leafMass').lathe(sph(S, H, 5), 8, { cx: x, cy: y, cz: z, phase: ph, uRep: Math.max(2, Math.round(S * 1.3)), vRep: Math.max(1, Math.round(S * 0.7)),
+    warp: (px, py, pz, t, a) => { const k = 1 + 0.2 * Math.sin(a * 3 + sd) * Math.cos(py / S * 2.2 + sd) + 0.11 * Math.sin(a * 5 + sd * 2.3 + py); return [px * k, py * (1 + 0.12 * Math.sin(a * 2 + sd)), pz * k]; },
+    color: (px, py, pz, t, a) => { const l = 0.6 + 0.62 * Math.pow(t, 1.2) + 0.07 * Math.sin(a * 4 + sd); return [clamp(hue[0] * l, 0, 1), clamp(hue[1] * l, 0, 1), clamp(hue[2] * l, 0, 1), 1]; } });
+  const F = set(fr), n = 6 + Math.floor(S * 0.6);
+  for (let k = 0; k < n; k++) {   // fleco: tarjetas tangentes al borde, caídas hacia fuera
+    const a = ph + (k / n) * TAU + (rnd() - 0.5) * 0.5, lat = -0.35 + rnd() * 0.75, rr = Math.cos(lat) * S * 1.0, cy = y + Math.sin(lat) * H * 0.95, c = Math.cos(a), sn = Math.sin(a), w = S * (0.55 + rnd() * 0.25), h = S * (0.5 + rnd() * 0.2), out = h * 0.5;
+    const cx = x + c * rr, cz = z + sn * rr, tx = -sn * w, tz = c * w, lo = shade(0.3, 1), hi = shade(0.82, 1);
+    F.quad([[cx - tx + c * out, cy - h, cz - tz + sn * out], [cx + tx + c * out, cy - h, cz + tz + sn * out], [cx + tx - c * out * 0.4, cy + h * 0.6, cz + tz - sn * out * 0.4], [cx - tx - c * out * 0.4, cy + h * 0.6, cz - tz - sn * out * 0.4]], [[0, 1.6], [1.6, 1.6], [1.6, 0], [0, 0]], [lo, lo, hi, hi]);
+  }
+}
 function leafBlob(mb, x, y, z, S, rnd) {
   for (let k = 0; k < 3; k++) {
     const a = rnd() * PI, c = Math.cos(a) * S, s = Math.sin(a) * S, tilt = (rnd() - 0.5) * S * 0.8;

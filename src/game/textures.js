@@ -113,6 +113,13 @@ export function makeTextures(r) {
     c = mix3(c, hex(0xb9c860), smooth(0.16, 0.0, w.d1) * 0.5);
     return [c[0], c[1], c[2], smooth(0.3, 0.42, mass)];
   });
+  // Masa de hojas: gris, para que el color lo ponga el vértice. Hojitas claras sobre huecos oscuros.
+  mk('leafMass', S, S, (u, v) => {
+    const w = worley(u, v, 4, 151), w2 = worley(u + 0.37, v + 0.21, 3, 153), n = fbm(u, v, 155, 4, 4, 3);
+    let k = 0.4 + 0.17 * smooth(0.5, 0.05, w.d1) + 0.09 * (n - 0.5) - 0.1 * smooth(0.3, 0.55, w2.d1);
+    k += smooth(0.14, 0.02, w.d1) * 0.06;
+    return [k, k, k];
+  }, { smooth: true });
   mk('autumn', S, S, (u, v) => {
     const w = worley(u, v, 5, 141), n = fbm(u, v, 143, 4, 4, 3), d = Math.hypot(u - 0.5, v - 0.5);
     const mass = (1 - w.d1 * 1.3) + n * 0.4 - smooth(0.28, 0.5, d) * 1.4;
