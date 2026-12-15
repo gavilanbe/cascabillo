@@ -1,12 +1,17 @@
+import { drawCone, drawPlate } from './pinecone.js';
+import { diction } from './speech.js';
+import { teachMark } from './sprout.js';
+import { drawNeighbor } from './neighbors.js';
 // Cosas del mundo grande: piñas que se empujan, losas, molinillos, campanillas gemelas,
 // troncos podridos, soplillos, llaves de agua y los bichos que sólo están de paso.
-import { M4, TAU, clamp, lerp, damp, smooth, angDiff } from '../engine/math.js';
+import { M4, TAU, clamp, lerp, damp, smooth, angDiff, angDamp } from '../engine/math.js';
 import { MB, shade } from '../engine/mesh.js';
 import { sph, tube } from './models.js';
 import { Bell, Npc } from './entities.js';
 import { CELL } from './world.js';
-import { pine as drawPine } from './items.js';
+import { pine as drawPine, sap as drawSap, key as drawKey } from './items.js';
 import { drawBird, BirdLife } from './birds.js';
+import { recordBestiary } from './talismans.js';
 
 const PI = Math.PI;
 export const kit = (g, key, fn) => { const c = g.G.x2 || (g.G.x2 = {}); return c[key] || (c[key] = fn().build(g.r)); };
@@ -16,7 +21,7 @@ const lit = (c, k = 0.45) => (x, y, z, t, a, nx, ny) => { const s = 0.62 + k * n
 // ---------------------------------------------------------------- la piña: se empuja de casilla en casilla
 export class PushBlock {
   constructor(s, g) {
-    Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 0.85, kind: 'block', hittable: true, prompt: 'Empujar', pushT: 0, mv: null, rx: 0, rz: 0, wob: 0, home: { x: s.x, z: s.z } });
+    Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 0.85, kind: 'block', hittable: true, prompt: 'Empujar', pushT: 0, mv: null, spin: M4.trs(0,0,0,.4), dx: 0, dz: 1, wob: 0, home: { x: s.x, z: s.z } });
     this.solid = { x: s.x, z: s.z, r: 0.85, ent: this }; g.world.solids.push(this.solid);
   }
   free(g, dx, dz) {
@@ -25,15 +30,68 @@ export class PushBlock {
     for (const s of w.solids) if (s !== this.solid && !s.off && Math.hypot(s.x - nx, s.z - nz) < s.r + 0.7) return false;
     return true;
   }
-  shove(g, dx, dz) {
+  pushable(g, dx, dz) {
+    if (!this.free(g, dx, dz)) return false;
+    const w = g.world, bx = this.x - dx * CELL * 0.72, bz = this.z - dz * CELL * 0.72, bh = w.hAt(bx, bz);
+    return !w.isWall(bx, bz) && Math.abs(bh - this.y) <= 0.4 && w.waterAt(bx, bz) <= bh;
+  }
+  reset(g) {
+    this.x=this.solid.x=this.home.x;
+    this.z=this.solid.z=this.home.z;
+    this.y=g.world.hAt(this.x,this.z);
+    this.spin=M4.trs(0,0,0,.4);
+    this.wob=this.pushT=0;
+    this.caught=this.rejected=this.stuck=false;
+    this.prompt='Empujar';
+  }
+  shove(g, dx, dz, source='gust') {
     if (this.mv || (!dx && !dz)) return false;
-    if (!this.free(g, dx, dz)) { if (this.wob < 0.3) g.sfx('bonk'); this.wob = 1; return false; }
-    this.mv = { x0: this.x, z0: this.z, dx, dz, t: 0 }; g.sfx('push'); return true;
+    this.dx=dx; this.dz=dz; this.pushT=0;
+    if (!this.free(g,dx,dz)) {
+      if (this.wob<.3) g.sfx('bonk');
+      this.wob=1; this.rejected=true;
+      return false;
+    }
+    const p=g.player;
+    const gap=Math.max(0,Math.hypot(p.x-this.x,p.z-this.z)-p.r-this.r);
+    const delay=source==='action'?.158+gap*.14:0;
+    this.mv={x0:this.x,z0:this.z,dx,dz,source,delay,start:this.spin,t:0,marks:0,touched:new Set()};
+    this.wob=0;
+    return true;
+  }
+  // Avanza sólo lo que falta para tocar la madera. El jugador puede
+  // retirarse, saltar o atacar sin quedar enganchado al movimiento.
+  brace(g,dt,force,release,approach,dx,dz) {
+    const p=g.player;
+    const x=this.x-p.x,z=this.z-p.z,d=Math.hypot(x,z);
+    if(!d||p.busy||!p.onGround||p.swim||p.lock||p.state!=='idle'||
+      Math.abs(p.y-this.y)>.36||x*p.vx+z*p.vz<-.85*d)return;
+    // El collider redondo desvía una entrada ligeramente descentrada.
+    // Enderezar los pies sobre el eje del empuje, sin atravesar el suelo
+    // ni arrastrar a quien ya ha soltado la piña.
+    if(release<.2){
+      const cross=x*dz-z*dx,limit=Math.min(.155,dt*5.7);
+      const side=clamp(cross,-limit,limit);
+      const step=approach?clamp(x*dx+z*dz-p.r-this.r,0,limit):0;
+      g.world.move(p,dx*step+dz*side,dz*step-dx*side,p.r,{noDrop:true,noWater:true,step:.36});
+    }
+    p.yaw=angDamp(p.yaw,Math.atan2(dx,dz),27,dt);
+    const dist=Math.hypot(this.x-p.x,this.z-p.z);
+    p.pushing=Math.max(p.pushing,smooth(0,.52,force)*(1-smooth(.26,.64,release)));
+    p.pushPose={load:force*(1-smooth(0,.3,release)),drive:smooth(0,.22,release),reach:clamp(dist-.824,.39,.612)};
   }
   onHit(g) { if (this.wob < 0.3) g.sfx('clink'); this.wob = 1; return true; }
   get canInteract() { return !this.mv; }
-  // K junto a la piña: un empujón hacia donde mira la bellota
-  interact(g) { const p = g.player, dx = this.x - p.x, dz = this.z - p.z, ax = Math.abs(dx) > Math.abs(dz); p.pushing = 1; this.shove(g, ax ? Math.sign(dx) : 0, ax ? 0 : Math.sign(dz)); }
+  // K junto a la piña: un empujón hacia donde mira la bellota, o la devuelve si está atascada
+  interact(g) {
+    if (this.stuck) {
+      g.fx.burst('soft', this.x, this.y + 0.6, this.z, 12, { speed: 2.5, up: 1.5, col: [0.85, 0.8, 0.68], size: 0.3, life: 0.55, grav: 0, drag: 3, extra: { grow: 1.4 } });
+      this.reset(g);
+      g.fx.burst('soft', this.x, this.y + 0.6, this.z, 12, { speed: 2.5, up: 1.5, col: [0.95, 0.9, 0.75], size: 0.3, life: 0.55, grav: 0, drag: 3, extra: { grow: 1.4 } });
+      g.sfx('poof'); return;
+    }
+    const p = g.player, dx = this.x - p.x, dz = this.z - p.z, ax = Math.abs(dx) > Math.abs(dz); this.shove(g, ax ? Math.sign(dx) : 0, ax ? 0 : Math.sign(dz), 'action');
+  }
   onGust(g, yaw, d) {
     const p = g.player; if (d > 5.5 || Math.abs(angDiff(yaw, Math.atan2(this.x - p.x, this.z - p.z))) > 0.9) return;
     const sx = Math.sin(yaw), sz = Math.cos(yaw), ax = Math.abs(sx) > Math.abs(sz); this.shove(g, ax ? Math.sign(sx) : 0, ax ? 0 : Math.sign(sz));
@@ -41,68 +99,96 @@ export class PushBlock {
   update(g, dt) {
     const p = g.player; this.wob = Math.max(0, this.wob - dt * 3);
     if (this.mv) {
-      const m = this.mv; m.t += dt / 0.36; const k = smooth(0, 1, clamp(m.t, 0, 1));
-      this.x = m.x0 + m.dx * CELL * k; this.z = m.z0 + m.dz * CELL * k; this.rx = m.dz * k * PI; this.rz = -m.dx * k * PI; this.solid.x = this.x; this.solid.z = this.z; this.y = g.world.hAt(this.x, this.z);
-      if (Math.random() < dt * 30) g.fx.add('soft', { x: this.x, y: this.y + 0.1, z: this.z, vy: 0.6, size: 0.18, grow: 1.4, life: 0.4, r: 0.8, g: 0.76, b: 0.6, a: 0.5 });
-      if (m.t >= 1) { this.mv = null; this.rx = this.rz = 0; g.sfx('land'); g.cam.shake = Math.max(g.cam.shake, 0.08); }
+      const m=this.mv;
+      m.t+=dt;
+      const u=clamp((m.t-m.delay)/(m.source==='gust'?.334:.43),0,1);
+      const k=smooth(0,1,u);
+      if(m.source!=='gust'&&u<.65)this.brace(g,dt,m.delay?Math.min(1,m.t/m.delay):1,u,m.t<m.delay,m.dx,m.dz);
+      if(!u)return;
+      if(!m.marks)g.sfx('push');
+      this.x=this.solid.x=m.x0+m.dx*CELL*k;
+      this.z=this.solid.z=m.z0+m.dz*CELL*k;
+      this.y=g.world.hAt(this.x,this.z);
+      // El eje está en el mundo. Al doblar una esquina conserva el giro anterior.
+      const angle=k*CELL/.821;
+      this.spin=M4.mul(M4.trs(0,0,0,0,m.dz*angle,-m.dx*angle),m.start);
+      if(k>=m.marks*.24){
+        m.marks++;
+        if(!g.opts.still)for(const side of [-1,1]){
+          g.fx.add('soft',{x:this.x+m.dz*side*.229,y:this.y+.086,z:this.z-m.dx*side*.229,
+            vx:m.dz*side*.58-m.dx*.43,vy:.46,vz:-m.dx*side*.58-m.dz*.43,
+            size:.105,grow:1.04,life:.36,r:.93,g:.71,b:.4,a:.41});
+        }
+      }
+      for(const e of g.ents){
+        if(!e.enemy||e.dead||e.boss||!e.hittable||m.touched.has(e)||Math.abs(this.y-e.y)>1.31)continue;
+        if(Math.hypot(e.x-this.x,e.z-this.z)<e.r+1.02){
+          m.touched.add(e);e.onHit(g,3,m.x0,m.z0,9,'shock');g.sfx('splitWood');
+        }
+      }
+      if(u>=1){
+        this.mv=null;this.wob=.87;
+        g.sfx('coneLand');
+        if(!g.opts.still)g.cam.shake=Math.max(g.cam.shake,.052);
+      }
       return;
     }
     const dx = this.x - p.x, dz = this.z - p.z, d = Math.hypot(dx, dz) || 1;
-    if (d < 4.5 && !g.save.flags.lfPine && !p.busy && g.story.leafSays) { g.save.flags.lfPine = 1; g.run(g.story.leafSays(g, [['Una piña.| Pesa menos de lo que parece: *empújala*.', 'look'], ['Y esa *losa* que brilla igual que ella… quiere tenerla encima.', 'think']])); }
-    // si se queda atascada y la bellota se aleja, vuelve a su sitio
-    if (d > 22 && !this.onPlate && (this.x !== this.home.x || this.z !== this.home.z)) { this.x = this.solid.x = this.home.x; this.z = this.solid.z = this.home.z; this.y = g.world.hAt(this.x, this.z); }
-    const push = d < this.r + p.r + 0.16 && p.onGround && p.state === 'idle' && !p.busy && (p.vx * dx + p.vz * dz) / d > 1.6;
-    this.pushT = push ? this.pushT + dt : 0; p.pushing = push ? 1 : p.pushing;
-    if (this.pushT > 0.3) { this.pushT = 0; const ax = Math.abs(dx) > Math.abs(dz); this.shove(g, ax ? Math.sign(dx) : 0, ax ? 0 : Math.sign(dz)); }
-  }
-  draw(g) {
-    // piña de verdad: corazón oscuro y siete filas de escamas en espiral, con la punta clara
-    const mesh = kit(g, 'pineCone', () => {
-      const mb = new MB().lathe([[0.001, -0.74], [0.4, -0.7], [0.56, -0.4], [0.58, 0], [0.46, 0.38], [0.26, 0.64], [0.001, 0.78]], 9, { color: () => [0.2, 0.13, 0.08, 1] });
-      for (let r = 0; r < 7; r++) {
-        const t = r / 6, y = -0.6 + t * 1.24, R = 0.26 + 0.42 * Math.sin(PI * (0.16 + t * 0.78)), n = r > 4 ? 6 : 9, S = 1.15 - t * 0.35;
-        for (let k = 0; k < n; k++) { const a = k * TAU / n + r * 0.36; mb.add(new MB().lathe(sph(0.24, 0.085, 3), 5, { color: (x, yy) => { const u = clamp(0.5 + x * 2.6, 0, 1), c = 0.62 + yy * 3; return [(0.42 + 0.44 * u) * c, (0.26 + 0.4 * u) * c, (0.13 + 0.26 * u) * c, 1]; } }), M4.trs(Math.cos(a) * R, y, Math.sin(a) * R, -a, 0, 0.55, S, 1, S * 0.8)); }
-      }
-      tube(mb, [[0, 0.74, 0], [0.03, 0.9, 0.02], [0.1, 1.0, 0.04]], 0.05, 5, { color: () => [0.3, 0.2, 0.1, 1] });
-      return mb;
-    });
-    const chev = kit(g, 'chevron', () => { const mb = new MB(), W = [1, 1, 1, 1], U = [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]; for (const sg of [-1, 1]) mb.quad([[sg * 0.36, 0, -0.06], [0, 0, 0.3], [0, 0, 0.1], [sg * 0.36, 0, -0.26]], U, [W, W, W, W], [0, 1, 0]); return mb; });
-    const p = g.player, k = Math.sin(g.time * 34) * this.wob * 0.07, d = Math.hypot(p.x - this.x, p.z - this.z), T = g.time;
-    g.r.draw(mesh, g.mats.plain, M4.trs(this.x, this.y + 0.76, this.z, 0.4, this.rx + k, this.rz + k, 1.05));
-    g.shadow(this.x, this.z, 1.05);
-    if (this.mv) return;
-    // el mismo aro azul que la losa: van juntas
-    if (!this.onPlate) g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.07, this.z, -T * 0.6, 0, 0, 1.25 + 0.06 * Math.sin(T * 3)), { tint: [0.6, 0.9, 1, 0.4 + 0.15 * Math.sin(T * 3)] });
-    // de cerca, flechas en el suelo hacia donde puede ir; la del lado contrario a la bellota, más viva
-    const near = clamp((5.5 - d) / 1.5, 0, 1); if (near <= 0 || this.onPlate) return;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (!this.free(g, dx, dz)) continue; const mine = ((this.x - p.x) * dx + (this.z - p.z) * dz) / (d || 1) > 0.7 ? 1 : 0.32;
-      for (let q = 0; q < 2; q++) { const ph = (T * 0.9 + q * 0.5) % 1, r = 1.2 + ph * 0.75; g.r.draw(chev, g.mats.glowAdd, M4.trs(this.x + dx * r, this.y + 0.08, this.z + dz * r, Math.atan2(dx, dz), 0, 0, 1.1), { tint: [1, 0.9, 0.45, near * mine * Math.sin(ph * PI) * 0.9] }); }
+    if (d < 4.5 && !g.save.flags.lfPine && !p.busy && g.story.leafSays) { g.save.flags.lfPine = 1; g.run(g.story.leafSays(g, [['¡Una piña!| Yo me agarro a tu espalda.| Tú *empuja* con las dos manos.', 'look'], ['¿Ves la resina azul?| Busca una *losa* con esas mismas gotas.', 'think']])); }
+    // si se queda atascada y la bellota se aleja, vuelve a su sitio; de cerca, ofrece devolverla
+    if (d > 16 && !this.onPlate && (this.x !== this.home.x || this.z !== this.home.z)) { this.reset(g); }
+    this.stuck = !this.onPlate && (this.x !== this.home.x || this.z !== this.home.z) && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => this.pushable(g, a, b));
+    this.prompt = this.stuck ? 'Devolver' : 'Empujar';
+    const ax=Math.abs(dx)>Math.abs(dz);
+    const sx=ax?Math.sign(dx):0,sz=ax?0:Math.sign(dz);
+    const forward=p.vx*sx+p.vz*sz,across=p.vx*sz-p.vz*sx;
+    const push=d<this.r+p.r+.16&&p.onGround&&p.state==='idle'&&!p.busy&&!p.swim&&!p.lock&&
+      forward>1.6&&forward>Math.abs(across)&&p.vx*dx+p.vz*dz>d*1.6;
+    // La losa retiene la piña hasta que se suelta la dirección. K permite
+    // moverla de nuevo, también cuando se ha quedado encima.
+    // Durante el plano de apertura la velocidad se anula, incluso con
+    // el mando pulsado. Esperar a que se suelte de verdad.
+    if(this.caught&&(d>3.64||Math.hypot(g.input.x,g.input.y)<.2))this.caught=false;
+    if(!push){
+      this.pushT=0; this.rejected=false;
+      return;
     }
+    if(this.caught||this.rejected||this.stuck)return;
+    this.pushT+=dt;
+    this.brace(g,dt,Math.min(1,this.pushT/.26),0,false,sx,sz);
+    if(this.pushT>=.26)this.shove(g,sx,sz,'walk');
   }
+  draw(g) { drawCone(g,this); }
 }
 
 // ---------------------------------------------------------------- la losa: algo tiene que quedarse encima
 export class Plate {
-  constructor(s, g, id) { Object.assign(this, { x: s.x, y: s.y, z: s.z, id, on: false, held: false, down: 0 }); }
+  constructor(s, g, id) { Object.assign(this, { x: s.x, y: s.y, z: s.z, id, on: false, held: false, down: 0, flash: 0 }); }
   update(g, dt) {
-    const p = g.player; this.held = false;
-    for (const e of g.ents) if (e.kind === 'block') { e.onPlate = !e.mv && Math.hypot(e.x - this.x, e.z - this.z) < 0.8; if (e.onPlate) this.held = true; }
-    const on = this.held || (p.onGround && Math.hypot(p.x - this.x, p.z - this.z) < 0.95 && Math.abs(p.y - this.y) < 0.5);
-    if (on !== this.on) { this.on = on; g.sfx('click'); if (on) g.ring(this.x, this.y + 0.1, this.z, 2.4, [1, 0.9, 0.5]); g.event('plate', this); }
-    this.down = damp(this.down, on ? 1 : 0, 14, dt);
+    const p=g.player,wasHeld=this.held;
+    this.held=false;
+    for(const e of g.ents)if(e.kind==='block'){
+      e.onPlate=!e.mv&&Math.hypot(e.x-this.x,e.z-this.z)<.8;
+      if(e.onPlate){
+        this.held=true;
+        if(!wasHeld)e.caught=true;
+      }
+    }
+    const on=this.held||(p.onGround&&Math.hypot(p.x-this.x,p.z-this.z)<.95&&Math.abs(p.y-this.y)<.5);
+    this.flash=Math.max(0,this.flash-dt*1.7);
+    if(this.held&&!wasHeld){
+      this.flash=1;g.sfx('coneSeat');
+      if(!g.opts.still)g.fx.burst('leaf',this.x,this.y+.27,this.z,6,
+        {speed:2.36,up:2.5,size:.107,life:.69,grav:7,drag:1.42});
+    }
+    if(on!==this.on){
+      this.on=on;
+      if(!this.held)g.sfx('click');
+      g.event('plate',this);
+    }
+    this.down=damp(this.down,on?1:0,14,dt);
   }
-  draw(g) {
-    const mesh = kit(g, 'plateCone', () => {
-      const mb = new MB().lathe([[1.12, 0], [1.12, 0.09], [0.96, 0.19], [0.7, 0.19], [0.62, 0.1], [0.001, 0.1]], 12, { uRep: 2, color: (x, y, z, t) => shade(0.32 + 0.55 * t) });
-      for (let k = 0; k < 8; k++) { const a = k * TAU / 8; mb.add(new MB().lathe(sph(0.15, 0.05, 3), 5, { color: () => shade(0.62) }), M4.trs(Math.cos(a) * 0.4, 0.11, Math.sin(a) * 0.4, -a, 0, 0, 1.2, 1, 0.8)); }
-      return mb.lathe(sph(0.16, 0.05, 3), 6, { cy: 0.11, color: () => shade(0.5) });
-    });
-    const T = g.time, col = this.on ? [1, 0.85, 0.3] : [0.6, 0.9, 1];
-    g.r.draw(mesh, g.mats.root, M4.trs(this.x, this.y - this.down * 0.1, this.z));
-    g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.22 - this.down * 0.1, this.z, T * 0.5, 0, 0, 0.9), { tint: [...col, this.on ? 0.9 : 0.4 + 0.15 * Math.sin(T * 3)] });
-    if (!this.on) for (let q = 0; q < 3; q++) { const ph = (T * 0.45 + q / 3) % 1; g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.3 + ph * 2.2, this.z, T, 0, 0, 0.75 - ph * 0.3), { tint: [...col, Math.sin(ph * PI) * 0.3] }); }
-  }
+  draw(g) { drawPlate(g,this); }
 }
 
 // ---------------------------------------------------------------- el molinillo: sólo gira con el vendaval de la hoja
@@ -154,15 +240,20 @@ export class RotLog {
   }
   smash(g) {
     this.dead = true; for (const s of this.solids) s.off = true; g.save.flags['log_' + this.id] = 1; g.sfx('crack'); g.sfx('crash'); g.hitstop(0.07); g.cam.shake = Math.max(g.cam.shake, 0.4); g.input.rumble(1, 200);
-    g.fx.burst('leaf', this.x, this.y + 0.7, this.z, 26, { speed: 6, up: 6, col: [[0.42, 0.28, 0.16], [0.6, 0.42, 0.24], [0.3, 0.2, 0.12]], size: 0.16, life: 1.1, grav: 12 });
+    g.fx.burst('chip', this.x, this.y + 0.7, this.z, 26, { speed: 6, up: 6, col: [[0.42, 0.28, 0.16], [0.6, 0.42, 0.24], [0.3, 0.2, 0.12]], size: 0.16, life: 1.1, grav: 12 });
     g.fx.burst('soft', this.x, this.y + 0.6, this.z, 16, { speed: 3.5, up: 2, col: [0.7, 0.6, 0.45], size: 0.4, life: 0.7, grav: 0, drag: 3, extra: { grow: 1.6 } });
     g.loot(this.x, this.y + 0.6, this.z, { dew: 3 });
   }
   onHit(g, dmg, fx, fz, kb, src) { if (this.shake < 0.3) g.sfx('bonk'); this.shake = 1; return true; }
+  trySmash(g, p, x = p.x, z = p.z) {
+    if (this.dead || p.state !== 'ball') return false;
+    const ax = this.turned ? z - this.z : x - this.x, ac = this.turned ? x - this.x : z - this.z;
+    if (Math.abs(ax) < 2.3 && Math.abs(ac) < 1.45) { if (p.ballV > 7) this.smash(g); else { this.shake = 1; p.bonk(g, 1); } return true; }
+    return false;
+  }
   update(g, dt) {
-    this.shake = Math.max(0, this.shake - dt * 3); const p = g.player; if (p.state !== 'ball') return;
-    const ax = this.turned ? p.z - this.z : p.x - this.x, ac = this.turned ? p.x - this.x : p.z - this.z;
-    if (Math.abs(ax) < 2.3 && Math.abs(ac) < 1.35) { if (p.ballV > 7) this.smash(g); else { this.shake = 1; p.bonk(g, 1); } }
+    this.shake = Math.max(0, this.shake - dt * 3);
+    this.trySmash(g, g.player);
   }
   draw(g) {
     const body = kit(g, 'rotlog', () => new MB().lathe([[0.001, -2.15], [0.62, -2.15], [0.74, -2.0], [0.7, -0.8], [0.78, 0.2], [0.7, 1.2], [0.74, 2.0], [0.62, 2.15], [0.001, 2.15]], 8, { uRep: 2, vRep: 2, color: (x, y, z, t, a, nx, ny, nz) => shade(0.34 + 0.34 * nz + 0.1 * Math.sin(y * 5), 0.5) }));
@@ -172,25 +263,7 @@ export class RotLog {
   }
 }
 
-// ---------------------------------------------------------------- el soplillo: un pedo de lobo que sopla hacia arriba
-export class Updraft {
-  constructor(s, g, h = 9) { Object.assign(this, { x: s.x, y: s.y, z: s.z, h, r: 1.9, puff: 0 }); }
-  update(g, dt) {
-    const p = g.player, T = g.time, d = Math.hypot(p.x - this.x, p.z - this.z), inCol = d < this.r && p.y < this.y + this.h && p.y > this.y - 0.5;
-    if (inCol && !p.onGround && !p.swim && !p.busy && g.save.flags.leaf && g.save.flags.glide && g.input.held('jump') && p.state === 'idle') {
-      p.vy = damp(p.vy, 7.2, 6, dt); p.glide = true; p.airT = 1; this.puff = 1;
-      if (!this.hum || T - this.hum > 0.5) { this.hum = T; g.sfx('whirr'); }
-    }
-    this.puff = Math.max(0, this.puff - dt * 2);
-    if (Math.random() < dt * 22) { const a = Math.random() * TAU, q = Math.random() * this.r * 0.8; g.fx.add(Math.random() < 0.25 ? 'spark' : 'soft', { x: this.x + Math.cos(a) * q, y: this.y + 0.5, z: this.z + Math.sin(a) * q, vx: Math.cos(a) * 0.3, vy: 3.2 + Math.random() * 2.5, vz: Math.sin(a) * 0.3, size: 0.09 + Math.random() * 0.08, life: this.h / 4.4, r: 1, g: 1, b: 0.9, a: 0.5, fadeIn: 0.15 }); }
-  }
-  draw(g) {
-    const mesh = kit(g, 'puff', () => new MB().lathe([[0.001, 0], [0.34, 0.03], [0.6, 0.24], [0.66, 0.5], [0.5, 0.78], [0.22, 0.9], [0.16, 0.98], [0.001, 0.96]], 9, { uRep: 2, color: (x, y, z, t, a, nx, ny) => shade(0.5 + 0.38 * ny) }));
-    const b = 1 + Math.sin(g.time * 5) * 0.05 + this.puff * 0.12;
-    g.r.draw(mesh, g.mats.shroomStem, M4.trs(this.x, this.y - 0.03, this.z, 0, 0, 0, 1.15 * b, 1.15 / b, 1.15 * b));
-    g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + 0.08, this.z, -g.time * 0.8, 0, 0, this.r * 0.95), { tint: [1, 1, 0.8, 0.35 + 0.15 * Math.sin(g.time * 4)] });
-  }
-}
+export {Updraft, Bellows} from './soplillos.js';
 
 // ---------------------------------------------------------------- la llave de agua: sube y baja el nivel
 export class Valve {
@@ -213,43 +286,87 @@ export class Valve {
 }
 
 // ---------------------------------------------------------------- Don Sapo: el tendero de la charca
-const toadBody = () => {
-  const skin = (x, y, z, t, a, nx, ny) => { if (ny < -0.3 || (z > 0.34 && y < 0.3 && Math.abs(x) < 0.4)) return [0.9, 0.86, 0.6, 1]; const w = Math.sin(x * 23) * Math.sin(z * 19 + y * 9) > 0.72 ? 0.78 : 1, k = (0.62 + 0.4 * ny) * w; return [0.36 * k, 0.6 * k, 0.24 * k, 1]; };
-  const mb = new MB().lathe([[0.001, 0], [0.5, 0.02], [0.72, 0.22], [0.74, 0.46], [0.6, 0.72], [0.36, 0.88], [0.001, 0.92]], 11, { warp: (x, y, z) => [x * 1.08, y, z * 0.96 + y * 0.12], color: skin });
-  for (const s of [-1, 1]) {
-    mb.add(new MB().lathe(sph(0.21, 0.2, 4), 8, { color: skin }), M4.trs(s * 0.32, 0.9, 0.24));
-    mb.add(new MB().lathe(sph(0.26, 0.13, 4), 7, { color: skin }), M4.trs(s * 0.62, 0.12, 0.3, s * 0.5, 0, 0, 1, 1, 1.5));
-    mb.add(new MB().lathe(sph(0.3, 0.2, 4), 7, { color: skin }), M4.trs(s * 0.62, 0.2, -0.3, 0, 0, 0, 1, 1, 1.5));
-  }
-  mb.add(new MB().lathe(sph(0.5, 0.022, 3), 9, { color: flat([0.13, 0.2, 0.08, 1]) }), M4.trs(0, 0.55, 0.57, 0, 0.3, 0, 1.1, 1, 0.5));
+// Hoja-mostrador y artículos de la tienda de Don Sapo (pluma, hilo, tarro de cera, botellita).
+const toadLeafMesh = () => new MB().disc(1.05, 0.06, 12, {
+  edge: (a) => 0.88 + 0.1 * Math.sin(a * 4) + (Math.abs(a - 0.5) < 0.22 ? -0.35 : 0),
+  color: (x, z) => { const d = Math.hypot(x, z); return [lerp(0.24, 0.38, d), lerp(0.58, 0.44, d), lerp(0.18, 0.14, d), 1]; },
+});
+const wareFeather = () => {
+  const mb = new MB();
+  tube(mb, [[0, 0, -0.25], [0, 0.06, 0], [0, 0.1, 0.28]], 0.015, 4, { color: () => [0.95, 0.96, 1, 1] });
+  mb.add(new MB().lathe(sph(0.11, 0.025, 4), 7, { color: (x, y, z) => (z > 0.04 ? [0.24, 0.56, 0.95, 1] : [0.92, 0.95, 1, 1]) }), M4.trs(0, 0.07, 0.04, 0, 0.12, 0, 1, 1, 2.3));
   return mb;
 };
-const toadEye = () => { const mb = new MB().lathe(sph(0.16, 0.16, 5), 8, { color: flat([1, 0.86, 0.3, 1]) }); return mb.add(new MB().lathe(sph(0.1, 0.045, 3), 7, { color: flat([0.05, 0.05, 0.06, 1]) }), M4.trs(0, 0, 0.125)); };
-const toadLid = () => new MB().lathe(sph(0.175, 0.175, 4), 8, { arc: PI, color: flat([0.4, 0.5, 0.2, 1]) });
-const toadSac = () => new MB().lathe(sph(0.3, 0.26, 5), 9, { color: (x, y, z, t, a, nx, ny) => { const k = 0.8 + 0.2 * ny; return [0.96 * k, 0.9 * k, 0.62 * k, 1]; } });
-const toadPad = () => { const mb = new MB(); mb.lathe([[0.001, 0.0], [0.5, 0.03], [0.56, 0.0], [0.001, -0.03]], 9, { arc: TAU * 0.9, color: (x, y, z, t) => [0.26 + 0.2 * t, 0.56 + 0.16 * t, 0.2, 1] }); return mb.lathe(sph(0.09, 0.07, 3), 6, { cy: 0.07, color: flat([1, 0.8, 0.9, 1]) }); };
+const wareSpool = () => {
+  const mb = new MB().lathe([[0.001, 0], [0.15, 0], [0.15, 0.05], [0.09, 0.06], [0.09, 0.22], [0.15, 0.23], [0.15, 0.28], [0.001, 0.28]], 8, { color: lit([0.52, 0.36, 0.2], 0.35) });
+  mb.add(new MB().lathe([[0.09, 0.06], [0.13, 0.08], [0.13, 0.2], [0.09, 0.22]], 8, { color: lit([0.78, 0.85, 1], 0.3) }));
+  return mb;
+};
+const wareWax = () => {
+  const mb = new MB().lathe([[0.001, 0], [0.14, 0.01], [0.18, 0.08], [0.18, 0.2], [0.13, 0.27], [0.15, 0.3], [0.001, 0.3]], 9, { color: lit([0.96, 0.72, 0.2], 0.35) });
+  mb.add(new MB().lathe([[0.001, 0.28], [0.11, 0.28], [0.12, 0.36], [0.001, 0.36]], 7, { color: lit([0.48, 0.3, 0.15], 0.35) }));
+  return mb;
+};
+const wareBottle = () => {
+  const mb = new MB().lathe([[0.001, 0], [0.13, 0.01], [0.17, 0.1], [0.15, 0.2], [0.07, 0.28], [0.07, 0.35], [0.09, 0.38], [0.001, 0.38]], 9, { color: lit([0.42, 0.94, 0.74], 0.35) });
+  mb.add(new MB().lathe([[0.001, 0.36], [0.06, 0.36], [0.065, 0.44], [0.001, 0.44]], 6, { color: lit([0.56, 0.36, 0.18], 0.35) }));
+  return mb;
+};
 export class Toad extends Npc {
   constructor(s, g) { super(s, g, 'toad'); this.r = 1.0; this.hy = 1.35; this.headF = 0.3; this.bl = 2; }
   update(g, dt) { super.update(g, dt); hail(g, this, 'gust'); }
   draw(g) {
-    const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT, br = Math.sin(T * 1.9);
-    let sy = 1 + br * 0.025, lean = 0, hop = 0, sac = 0.25 + 0.2 * Math.max(0, br) + talk * (0.5 + 0.4 * Math.sin(T * 17)), lid = 0.08;
-    if (e === 'puff') { const k = Math.sin(clamp(et / 0.9, 0, 1) * PI); sac += k * 0.9; sy += k * 0.08; } else if (e === 'lean') lean = 0.2 * smooth(0, 0.4, et);
-    else if (e === 'hop') hop = Math.abs(Math.sin(et * 7)) * 0.32 * Math.exp(-et * 1.4); else if (e === 'no') lean = -0.1; else if (e === 'laugh') { sy += Math.sin(et * 20) * 0.04 * Math.exp(-et); sac += 0.4 * Math.exp(-et); lid = 0.7; }
-    this.bl -= g.dt || 0; if (this.bl < -0.14) this.bl = 1.5 + Math.random() * 3; if (this.bl < 0) lid = 1;
-    const M = M4.trs(this.x, this.y + hop, this.z, this.yaw, lean, 0, 1.25 / Math.sqrt(sy), 1.25 * sy, 1.25 / Math.sqrt(sy));
-    g.r.draw(kit(g, 'toad', toadBody), m, M);
-    g.r.draw(kit(g, 'toadSac', toadSac), m, M4.mul(M, M4.trs(0, 0.3, 0.5, 0, 0, 0, 0.5 + sac * 0.5, 0.42 + sac * 0.5, 0.4 + sac * 0.6)));
-    for (const s of [-1, 1]) { g.r.draw(kit(g, 'toadEye', toadEye), m, M4.mul(M, M4.trs(s * 0.32, 0.98, 0.36, s * 0.3, -0.12, 0))); g.r.draw(kit(g, 'toadLid', toadLid), m, M4.mul(M, M4.trs(s * 0.32, 0.98, 0.36, s * 0.3, -1.5 + lid * 1.35, 0, 1, 1, 1))); }
-    g.r.draw(kit(g, 'toadPad', toadPad), m, M4.mul(M, M4.trs(0.1, 0.98, -0.28, 0.4, -0.5, 0.1, 0.5)));
-    g.shadow(this.x, this.z, 1.3);
-    if (!g.save.flags.gust && !this.talkT) teachMark(g, this, 'gust', 2.6);
+    const T=g.time,m=g.mats.plain,f=g.save.flags;
+    drawNeighbor(g,this);
+    // Hoja-mostrador a su lado con los artículos que aún quedan por comprar
+    const cx = this.x + 1.45, cy = this.y + 0.02, cz = this.z + 0.75;
+    g.r.draw(kit(g, 'toadLeaf', toadLeafMesh), m, M4.trs(cx, cy, cz, 0.35));
+    if (!f.t_hilo) g.r.draw(kit(g, 'wareSpool', wareSpool), m, M4.trs(cx - 0.36, cy + 0.07, cz - 0.24, T * 0.4, 0, 0, 1.2));
+    if (!f.wax) g.r.draw(kit(g, 'wareWax', wareWax), m, M4.trs(cx + 0.36, cy + 0.07, cz - 0.2, 0.2, 0, 0, 1.2));
+    if (!f.shopHeart2) drawSap(g, M4.trs(cx - 0.28, cy + 0.34 + Math.sin(T * 2.2) * 0.03, cz + 0.26, T * 1.4, 0, 0, 0.72));
+    if (!f.bottle) g.r.draw(kit(g, 'wareBottle', wareBottle), m, M4.trs(cx + 0.34, cy + 0.07, cz + 0.28, -0.2, 0, 0, 1.2));
+    if (!f.gust && !this.talkT) teachMark(g, this, 'gust', 1.81);
   }
 }
 
 // ---------------------------------------------------------------- bichos de paso: no hacen nada, pero están
-const flyMesh = () => { const mb = new MB(), c = [1, 1, 1, 1], d = [0.7, 0.7, 0.7, 1]; mb.quad([[0, 0, -0.1], [0.24, 0, -0.16], [0.26, 0, 0.12], [0, 0, 0.08]], [[0, 0], [1, 0], [1, 1], [0, 1]], [d, c, c, d], [0, 1, 0]); mb.quad([[0, 0, 0.08], [0.26, 0, 0.12], [0.24, 0, -0.16], [0, 0, -0.1]], [[0, 0], [1, 0], [1, 1], [0, 1]], [d, c, c, d], [0, -1, 0]); return mb; };
-const bugMesh = () => new MB().lathe([[0.001, 0], [0.13, 0.0], [0.15, 0.05], [0.1, 0.12], [0.001, 0.14]], 7, { color: (x, y, z) => (z > 0.08 ? [0.08, 0.07, 0.08, 1] : (Math.abs(Math.abs(x) - 0.07) < 0.03 && Math.abs(z + 0.02) < 0.035) ? [0.08, 0.07, 0.08, 1] : [0.86, 0.16, 0.1, 1]) });
+const bugInk = [0.105, 0.065, 0.105, 1];
+function flyMesh() {
+  const mb = new MB(), gold = [1, 0.94, 0.72, 1], pearl = [1, 1, 1, 1];
+  // Cada celda del ala termina en una nervadura oscura y una mota en el borde.
+  const contour = [[0, 0.06], [0.1, 0.149], [0.225, 0.2], [0.288, 0.191],
+    [0.287, 0.105], [0.237, 0.02], [0.158, -0.02], [0.206, -0.077],
+    [0.188, -0.152], [0.108, -0.19], [0.058, -0.15], [0, -0.055]];
+  const v = ([x,z], col, scale = 1) => mb.v(x*scale, x*x*0.24, z*scale, 0, 0, 0, 1, 0, col);
+  const root = v([0,0], bugInk);
+  for (let i=1; i<contour.length; i++) {
+    const a=contour[i-1], b=contour[i], inner = i<7 ? pearl : gold;
+    const c = v(a, inner, 0.78), d = v(b, inner, 0.78);
+    mb.tri(root, c, d);
+    mb.quadI(c, v(a,bugInk), v(b,bugInk), d);
+    if (i===6 || i===1 || i===11) continue;
+    const mid = [(a[0]+b[0])/2, (a[1]+b[1])/2];
+    mb.tri(v(a, pearl, 0.87), v(mid, pearl, 0.97), v(b, pearl, 0.87));
+    mb.tri(root, v(a,bugInk,0.78), v([a[0]*0.89+b[0]*0.11, a[1]*0.89+b[1]*0.11],bugInk,0.78));
+  }
+  tube(mb, [[0,0,-0.103],[0,0.014,0.045],[0,0.013,0.092]], 0.014, 4, { color: flat(bugInk) });
+  return mb;
+}
+function bugMesh() {
+  const mb = new MB(), dark = flat(bugInk), light = flat([1,0.96,0.81,1]);
+  const oval = (x,y,z,rx,ry,rz,color,tilt=0) =>
+    mb.add(new MB().lathe(sph(1,1,4), 8, {color}), M4.trs(x,y,z,0,0,tilt,rx,ry,rz));
+  oval(0,0.045,0.106,0.094,0.074,0.098,dark);
+  oval(0,0.049,-0.032,0.144,0.117,0.154,lit([1,0.17,0.065]));
+  tube(mb, [[0,0.097,-0.163],[0,0.169,-0.036],[0,0.131,0.078]], 0.007, 4, {color:dark});
+  for (const sd of [-1,1]) {
+    oval(sd*0.04,0.092,0.165,0.021,0.019,0.015,light);
+    oval(sd*0.065,0.146,0.004,0.029,0.013,0.029,dark,-sd*0.52);
+    oval(sd*0.094,0.119,-0.105,0.024,0.014,0.026,dark,-sd*0.87);
+    for(const z of [-0.11,-0.04,0.05]) oval(sd*0.12,0.02,z,0.051,0.023,0.019,dark);
+  }
+  return mb;
+}
 const frogMesh = () => { const mb = new MB().lathe(sph(0.2, 0.15, 5), 8, { cy: 0.15, color: (x, y, z, t, a, nx, ny) => (ny < -0.2 ? [0.86, 0.9, 0.62, 1] : [0.3 + 0.1 * ny, 0.62 + 0.15 * ny, 0.22, 1]) }); for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.07, 0.07, 3), 6, { color: flat([0.34, 0.66, 0.24, 1]) }), M4.trs(s * 0.1, 0.29, 0.1)); mb.add(new MB().lathe(sph(0.035, 0.04, 3), 5, { color: flat([0.05, 0.05, 0.06, 1]) }), M4.trs(s * 0.11, 0.3, 0.15)); mb.add(new MB().lathe(sph(0.1, 0.05, 3), 6, { color: flat([0.26, 0.54, 0.2, 1]) }), M4.trs(s * 0.2, 0.05, -0.08, 0, 0, 0, 1, 1, 1.6)); } return mb; };
 export class Critter {
   constructor(kind, x, y, z) { Object.assign(this, { kind2: kind, x, y, z, hx: x, hz: z, hy: y, t: Math.random() * 20, yaw: Math.random() * TAU, run: 0, vy: 0, air: false, col: [[1, 0.85, 0.3], [0.95, 0.5, 0.25], [0.7, 0.8, 1], [1, 1, 1]][Math.floor(Math.random() * 4)] }); }
@@ -264,11 +381,11 @@ export class Critter {
       if (this.run > 0) { this.run -= dt; w.move(this, Math.sin(this.yaw) * 4 * dt, Math.cos(this.yaw) * 4 * dt, 0.15, { noDrop: true, noWater: true }); this.y = w.hAt(this.x, this.z); }
       else if (Math.sin(this.t * 0.7 + this.hx) > 0.92) { w.move(this, Math.sin(this.yaw) * 0.5 * dt, Math.cos(this.yaw) * 0.5 * dt, 0.15, { noDrop: true, noWater: true }); this.y = w.hAt(this.x, this.z); }
     } else if (k === 'frog') {
-      if (!this.air && (pd < 3 || Math.sin(this.t * 0.31 + this.hx) > 0.985)) { this.air = true; this.vy = 5.5; this.yaw = pd < 3 ? Math.atan2(this.x - p.x, this.z - p.z) + (Math.random() - 0.5) * 0.8 : Math.random() * TAU; if (Math.random() < 0.5) g.sfx('croak'); }
+      if (!this.air && (pd < 3 || Math.sin(this.t * 0.31 + this.hx) > 0.985)) { this.air = true; this.vy = 5.5; this.yaw = pd < 3 ? Math.atan2(this.x - p.x, this.z - p.z) + (Math.random() - 0.5) * 0.8 : Math.random() * TAU; if (Math.random() < .5 && pd<12 && g.time>(w.nextCroak||0)) { g.sfx('croak'); w.nextCroak=g.time+1.42; } }
       if (this.air) {
         const nx = this.x + Math.sin(this.yaw) * 4 * dt, nz = this.z + Math.cos(this.yaw) * 4 * dt; if (!w.isWall(nx, nz) && w.hAt(nx, nz) < this.y + 0.6) { this.x = nx; this.z = nz; }
         this.vy -= 22 * dt; this.y += this.vy * dt; const gy = Math.max(w.hAt(this.x, this.z), w.waterAt(this.x, this.z) - 0.1);
-        if (this.y <= gy && this.vy < 0) { this.y = gy; this.air = false; if (w.waterAt(this.x, this.z) > w.hAt(this.x, this.z)) { g.ring(this.x, gy + 0.12, this.z, 1, [0.8, 1, 1]); if (pd < 12) g.sfx('step'); } }
+        if (this.y <= gy && this.vy < 0) { this.y = gy; this.air = false; if (w.waterAt(this.x, this.z) > w.hAt(this.x, this.z)) { g.ripple(this.x, gy, this.z, 1.28, .53); if (pd < 12) g.sfx('paddle'); } }
       } else { const wy = w.waterAt(this.x, this.z) - 0.1; if (wy > w.hAt(this.x, this.z)) this.y = wy + Math.sin(this.t * 2) * 0.02; }
     } else { // luciérnaga
       this.x = this.hx + Math.sin(this.t * 0.4) * 1.8; this.z = this.hz + Math.cos(this.t * 0.33) * 1.8; this.y = this.hy + 1.2 + Math.sin(this.t * 0.9) * 0.5;
@@ -277,9 +394,18 @@ export class Critter {
   draw(g) {
     const k = this.kind2, T = g.time;
     if (k === 'butterfly') {
-      const m = kit(g, 'fly', flyMesh), f = Math.sin(T * 22 + this.hx) * 1.0, tint = { tint: [this.col[0], this.col[1], this.col[2], 1] };
-      g.r.draw(m, g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, 0, f, 1), tint); g.r.draw(m, g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, 0, PI - f, 1), tint);
-    } else if (k === 'bug') g.r.draw(kit(g, 'ladybug', bugMesh), g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, 0, 0, 1.1));
+      const m = kit(g, 'fly', flyMesh), t = this.t, tint = { tint: [...this.col, 1] };
+      const glide = smooth(0.35, 0.85, Math.sin(t*2.7)) * (1-(this.away || 0));
+      const f = 0.42 + Math.sin(t*24 + 1.65*Math.sin(t*3.1)) * (0.91 - 0.84*glide);
+      const bank = 0.31*Math.sin(t*2.2);
+      for (const sd of [-1,1]) g.r.draw(m, g.mats.plain,
+        M4.trs(this.x, this.y - 0.028*Math.cos(t*24), this.z, this.yaw, -0.18, bank+sd*f, sd, 1, 1), tint);
+    } else if (k === 'bug') {
+      const dash = smooth(0, 0.18, this.run);
+      g.r.draw(kit(g, 'ladybug', bugMesh), g.mats.plain,
+        M4.trs(this.x, this.y + 0.021*dash*Math.abs(Math.sin(this.t*27)), this.z, this.yaw, 0,
+          (0.025+0.12*dash)*Math.sin(this.t*27), 1.18));
+    }
     else if (k === 'frog') { const s = this.air ? 1.2 : 1 + Math.sin(T * 3 + this.hx) * 0.06; g.r.draw(kit(g, 'frog', frogMesh), g.mats.plain, M4.trs(this.x, this.y, this.z, this.yaw, this.air ? -0.4 : 0, 0, 1.1, 1.1 * s, 1.1 * (this.air ? 1.3 : 1))); if (!this.air) g.shadow(this.x, this.z, 0.3, this.y); }
     else g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.mul(M4.trs(this.x, this.y, this.z, g.cam.yaw, PI / 2, 0, 0.3 + 0.1 * Math.sin(T * 4 + this.hx)), M4.ident()), { tint: [0.9, 1, 0.5, 0.5 + 0.4 * Math.sin(T * 2.3 + this.hz)] });
   }
@@ -326,38 +452,33 @@ export class Web {
 }
 
 // ---------------------------------------------------------------- piñón dorado: lo que colecciona Doña Brillos
-const pineMesh = () => new MB().lathe([[0.001, -0.26], [0.1, -0.2], [0.17, -0.06], [0.16, 0.08], [0.09, 0.2], [0.001, 0.27]], 8, { color: (x, y, z, t, a, nx, ny) => { const b = (Math.floor((y + 0.3) * 13 + a * 1.3) % 2) ? 1 : 0.8, s = 0.75 + 0.3 * ny + 0.12 * nx; return [1.0 * b * s, 0.78 * b * s, 0.22 * b * s, 1]; } });
-export const PINES = 20;
-export const pineKit = (g) => kit(g, 'pine', pineMesh);
-export const keyKit = (g) => kit(g, 'key', keyMesh);
+export const PINES = 24;
+export const gifts = [[4,'scarf1'],[8,'heart1'],[12,'scarf2'],[16,'heart2'],[PINES,'cap']];
 export class Pine {
   constructor(s, g, id, up = 0.75) { Object.assign(this, { x: s.x, y: s.y + up, z: s.z, id, t: Math.random() * 9 }); if (g.save.flags['pin_' + id]) this.dead = true; }
   update(g, dt) {
     this.t += dt; const p = g.player, f = g.save.flags;
     if (Math.random() < dt * 2.5) g.fx.add('spark', { x: this.x + (Math.random() - 0.5) * 0.5, y: this.y + (Math.random() - 0.3) * 0.5, z: this.z + (Math.random() - 0.5) * 0.5, vy: 0.5, size: 0.1 + Math.random() * 0.08, life: 0.7, r: 1, g: 0.86, b: 0.4, fadeIn: 0.2 });
     if (p.busy || Math.hypot(p.x - this.x, p.z - this.z) > 0.95 || Math.abs(p.y + 0.6 - this.y) > 1.3) return;
-    this.dead = true; f['pin_' + this.id] = 1; f.pines = (f.pines || 0) + 1; g.sfx('shine'); g.sfx('dew'); g.ui.banner = { title: 'Piñón dorado', sub: `${f.pines} de ${PINES}`, t: 0, d: 2.2 }; g.input.rumble(0.3, 80);
+    this.dead = true; f['pin_' + this.id] = 1; f.pines = (f.pines || 0) + 1; g.sfx(gifts.some(([n])=>n===f.pines)?'nestFull':'pine');
+    g.ui.collect(g,this,'pine'); g.input.rumble(0.3, 80);
     g.fx.burst('spark', this.x, this.y, this.z, 18, { speed: 3.5, up: 3, col: [[1, 0.86, 0.4], [1, 1, 0.85]], size: 0.22, life: 0.6, grav: 4 }); g.ring(this.x, p.y + 0.06, this.z, 3, [1, 0.85, 0.4]); g.saveGame();
   }
-  draw(g) { const t = this.t; drawPine(g, M4.trs(this.x, this.y + Math.sin(t * 2.2) * 0.12, this.z, t * 1.8, Math.sin(t * 1.3) * 0.18, 0.3, 1.25)); g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, g.world.hAt(this.x, this.z) + 0.06, this.z, t, 0, 0, 0.75 + Math.sin(t * 3) * 0.06), { tint: [1, 0.85, 0.4, 0.5] }); g.shadow(this.x, this.z, 0.4); }
+  draw(g) { const t = this.t; drawPine(g, M4.trs(this.x, this.y + Math.sin(t * 2.2) * 0.12, this.z, g.cam.yaw+PI+.61*Math.sin(t*1.49), Math.sin(t * 1.3) * .18, .16, 1.22)); g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, g.world.hAt(this.x, this.z) + 0.06, this.z, t, 0, 0, 0.75 + Math.sin(t * 3) * 0.06), { tint: [1, 0.85, 0.4, 0.5] }); g.shadow(this.x, this.z, 0.4); }
 }
 
 // ---------------------------------------------------------------- candado de resina y su llave
-const keyMesh = () => { const c = lit([1, 0.72, 0.25, 1], 0.35), mb = new MB(); mb.add(new MB().lathe(sph(0.16, 0.05, 4), 8, { color: c }), M4.trs(0, 0.3, 0, 0, PI / 2, 0)); mb.add(new MB().lathe([[0.001, -0.3], [0.035, -0.3], [0.035, 0.16], [0.001, 0.16]], 6, { color: c })); for (const y of [-0.26, -0.14]) mb.add(new MB().lathe(sph(0.045, 0.03, 3), 5, { color: c }), M4.trs(0.07, y, 0, 0, 0, 0, 1.6, 1, 0.7)); return mb; };
-const lockMesh = () => { const a = (x, y, z, t, an, nx, ny) => { const s = 0.7 + 0.35 * ny + 0.12 * nx; return [1.0 * s, 0.62 * s, 0.16 * s, 1]; }, mb = new MB().lathe(sph(0.42, 0.36, 5), 8, { cy: 0, color: a }); mb.add(tube(new MB(), Array.from({ length: 9 }, (_, k) => { const an = k / 8 * PI; return [Math.cos(an) * 0.24, 0.3 + Math.sin(an) * 0.34, 0]; }), 0.06, 5, { color: () => [0.36, 0.22, 0.12, 1] })); mb.add(new MB().lathe(sph(0.09, 0.09, 3), 6, { color: flat([0.12, 0.07, 0.04, 1]) }), M4.trs(0, 0.02, 0.36)); return mb; };
 export class Lock {
-  constructor(s, g, n) { Object.assign(this, { x: s.x + 1, y: s.y, z: s.z, n, r: 1.2, prompt: 'Abrir', zid: g.world.def.id, t: 0, g }); if (g.save.flags[this.zid + '_g' + n]) this.dead = true; }
+  constructor(s, g, n) {
+    Object.assign(this, { x: s.x + 1, y: s.y, z: s.z, n, r: 1.2, prompt: 'Abrir' });
+    this.flag = g.world.def.id + '_g' + n;
+    this.dead = !!g.save.flags[this.flag];
+  }
   get canInteract() { return !this.dead; }
   interact(g) { g.story.lock(g, this); }
-  update(g, dt) { this.t += dt; if (g.save.flags[this.zid + '_g' + this.n]) this.dead = true; }
-  draw(g) { g.r.draw(kit(g, 'lock', lockMesh), g.mats.plain, M4.trs(this.x, this.y + 1.5 + Math.sin(this.t * 2) * 0.03, this.z - 0.7, 0, 0, Math.sin(this.t * 1.3) * 0.05, 1.5)); }
+  update(g) { if (g.save.flags[this.flag]) this.dead = true; }
+  draw() {} // La bocallave forma parte del batiente.
 }
-// fuelle: un soplillo que sólo sopla mientras algo pise su losa
-export class Bellows extends Updraft {
-  update(g, dt) { const pl = g.ents.find((e) => e.down !== undefined && e.held !== undefined), fk = 'fan_' + g.world.def.id; if (pl && pl.held) g.save.flags[fk] = 1; const was = this.off; this.off = !(g.save.flags[fk] || (pl && pl.on)); if (was && !this.off) g.sfx('gust'); if (this.off) { this.puff = 0; return; } super.update(g, dt); }
-  draw(g) { if (!this.off) super.draw(g); }
-}
-
 // ---------------------------------------------------------------- emblemas de lo aprendido
 const ballIcon = () => new MB().lathe(sph(0.3, 0.3, 6), 10, { color: (x, y, z, t, a, nx, ny) => { const b = Math.floor((y + 0.3) * 9) % 2 ? 0.78 : 1, s = 0.7 + 0.35 * ny; return [0.56 * b * s, 0.52 * b * s, 0.7 * b * s, 1]; } });
 const gustIcon = () => { const mb = new MB(); for (let k = 0; k < 4; k++) { const a = k / 4 * TAU, c = k % 2 ? [1, 0.62, 0.2, 1] : [1, 0.86, 0.4, 1], P = (r, o) => [Math.cos(a + o) * r, Math.sin(a + o) * r, 0]; for (const s of [1, -1]) mb.quad(s > 0 ? [P(0.02, 0), P(0.38, 0), P(0.3, 0.75), P(0.02, 0.4)] : [P(0.02, 0.4), P(0.3, 0.75), P(0.38, 0), P(0.02, 0)], [[0, 0], [1, 0], [1, 1], [0, 1]], [c, c, c, c], [0, 0, s]); } mb.add(new MB().lathe(sph(0.06, 0.06, 3), 6, { color: flat([0.4, 0.26, 0.14, 1]) })); return mb; };
@@ -366,95 +487,112 @@ export const ICONS = {
   ball: (g, m) => g.r.draw(kit(g, 'icoBall', ballIcon), g.mats.plain, M4.mul(m, M4.trs(0, 0, 0, g.time * 2, 0, 0.3, 1.1))),
   gust: (g, m) => g.r.draw(kit(g, 'icoGust', gustIcon), g.mats.plain, M4.mul(m, M4.trs(0, 0, 0, 0, 0, -g.time * 7, 1.15))),
   glide: (g, m) => g.r.draw(kit(g, 'vilCrown', crownMesh), g.mats.plain, M4.mul(m, M4.trs(0, -0.2, 0, g.time * 2.4, 0, 0, 0.9))),
-  key: (g, m) => g.r.draw(kit(g, 'key', keyMesh), g.mats.plain, M4.mul(m, M4.trs(0, 0, 0, g.time * 2, 0, 0, 1.2))),
-  pine: (g, m) => g.r.draw(kit(g, 'pine', pineMesh), g.mats.plain, M4.mul(m, M4.trs(0, 0, 0, g.time * 2, 0, 0.25, 1.3))),
+  key: (g,m)=>drawKey(g,m),
+  pine: (g,m)=>drawPine(g,m),
 };
 
-// ---------------------------------------------------------------- quien tiene algo que enseñar, se nota
-// Lleva encima el emblema de lo que enseña, con su aviso, y la primera vez que pasas cerca te llama.
-function teachMark(g, n, kind, h) {
-  const T = g.time, y = n.y + h + Math.sin(T * 2.4) * 0.12, pop = 1 + Math.max(0, Math.sin(T * 2.4)) * 0.08;
-  g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(n.x, n.y + 0.07, n.z, T * 1.2, 0, 0, 1.7 + Math.sin(T * 3) * 0.12), { tint: [1, 0.86, 0.4, 0.55] });
-  ICONS[kind](g, M4.trs(n.x, y, n.z, 0, 0, 0, 1.05 * pop));
-  g.r.draw(kit(g, 'bang', bangMesh), g.mats.plain, M4.trs(n.x, y + 0.62, n.z, Math.atan2(g.cam.eye[0] - n.x, g.cam.eye[2] - n.z), 0, Math.sin(T * 5) * 0.12, 1.1 * pop));
-  if (Math.random() < (g.dt || 0) * 5) g.fx.add('spark', { x: n.x + (Math.random() - 0.5) * 0.8, y: y + (Math.random() - 0.5) * 0.6, z: n.z + (Math.random() - 0.5) * 0.8, vy: 0.6, size: 0.1 + Math.random() * 0.08, life: 0.7, r: 1, g: 0.86, b: 0.4, fadeIn: 0.2 });
-}
-const bangMesh = () => { const c = lit([1, 0.82, 0.25, 1], 0.3), k = flat([0.25, 0.13, 0.04, 1]), mb = new MB(); mb.add(new MB().lathe([[0.001, 0.14], [0.1, 0.16], [0.14, 0.5], [0.1, 0.58], [0.001, 0.6]], 6, { color: k }), M4.trs(0, -0.03, 0, 0, 0, 0, 1.25, 1.06, 1.25)); mb.add(new MB().lathe(sph(0.11, 0.11, 3), 6, { color: k })); mb.add(new MB().lathe([[0.001, 0.14], [0.1, 0.16], [0.14, 0.5], [0.1, 0.58], [0.001, 0.6]], 6, { color: c }), M4.trs(0, 0, 0.02)); mb.add(new MB().lathe(sph(0.08, 0.08, 3), 6, { color: c }), M4.trs(0, 0, 0.03)); return mb; };
 function hail(g, n, flag) {
   const p = g.player; if (n.hailed || g.save.flags[flag] || window.__noHail) return;
   if (!p.busy && p.onGround && !p.swim && p.state === 'idle' && !g.cam.cine && !g.ui.dialog && Math.hypot(p.x - n.x, p.z - n.z) < 5.2 && Math.abs(p.y - n.y) < 1.6) { n.hailed = true; g.sfx('shine'); g.story.talk(g, n); }
 }
 
 // ---------------------------------------------------------------- Tío Ovillo: cochinilla vieja, de boina y bigote
-const SLATE = [[0.44, 0.5, 0.62], [0.36, 0.41, 0.54]];
-const ovSeg = (k) => () => { const c = SLATE[k % 2]; return new MB().lathe([[0.001, -0.5], [0.3, -0.46], [0.47, -0.24], [0.52, 0], [0.5, 0.2], [0.4, 0.4], [0.22, 0.5], [0.001, 0.52]], 12, { color: (x, y, z, t, a, nx, ny) => { const s = 0.62 + 0.42 * ny + 0.1 * nx, rim = Math.abs(z) > 0.3 && ny > -0.2 ? 1.25 : 1; return y < -0.3 ? [0.85, 0.78, 0.7, 1] : [c[0] * s * rim, c[1] * s * rim, c[2] * s * rim, 1]; } }); };
-const ovHead = () => {
-  const mb = new MB().lathe(sph(0.34, 0.3, 6), 10, { color: (x, y, z, t, a, nx, ny) => { const s = 0.66 + 0.4 * ny; return [0.5 * s, 0.56 * s, 0.68 * s, 1]; } }), W = lit([1, 1, 0.98, 1], 0.2), K = flat([0.06, 0.05, 0.08, 1]);
-  for (const sd of [-1, 1]) {
-    mb.add(new MB().lathe(sph(0.115, 0.13, 4), 8, { color: W }), M4.trs(sd * 0.15, 0.04, 0.27)); mb.add(new MB().lathe(sph(0.06, 0.075, 3), 6, { color: K }), M4.trs(sd * 0.15, 0.03, 0.365)); mb.add(new MB().lathe(sph(0.022, 0.022, 3), 5, { color: flat([1, 1, 1, 1]) }), M4.trs(sd * 0.13, 0.07, 0.42));
-    mb.add(new MB().lathe(sph(0.14, 0.05, 3), 6, { color: W }), M4.trs(sd * 0.16, 0.2, 0.26, 0, 0, sd * -0.32));
-    tube(mb, [[sd * 0.1, 0.22, 0.12], [sd * 0.26, 0.5, 0.3], [sd * 0.4, 0.52, 0.52]], 0.018, 4, { color: () => [0.24, 0.27, 0.36, 1] }); mb.add(new MB().lathe(sph(0.035, 0.035, 3), 5, { color: flat([0.24, 0.27, 0.36, 1]) }), M4.trs(sd * 0.4, 0.52, 0.52));
-    mb.add(new MB().lathe(sph(0.045, 0.03, 3), 5, { color: flat([0.95, 0.6, 0.55, 1]) }), M4.trs(sd * 0.27, -0.07, 0.24));
-  }
-  // la boina, ladeada, con su rabito
-  mb.add(new MB().lathe([[0.001, 0], [0.3, 0.0], [0.38, 0.05], [0.34, 0.12], [0.16, 0.17], [0.001, 0.18]], 10, { color: (x, y, z, t, a, nx, ny) => { const s = 0.6 + 0.5 * ny; return [0.16 * s + 0.03, 0.1 * s + 0.02, 0.12 * s + 0.03, 1]; } }), M4.trs(0.03, 0.24, -0.02, 0, -0.16, 0.2));
-  mb.add(new MB().lathe([[0.001, 0], [0.02, 0], [0.02, 0.07], [0.001, 0.07]], 5, { color: flat([0.12, 0.07, 0.09, 1]) }), M4.trs(0, 0.42, -0.02));
-  return mb;
-};
-const ovTache = () => { const mb = new MB(), W = lit([1, 1, 0.98, 1], 0.25); for (const sd of [-1, 1]) { mb.add(new MB().lathe(sph(0.2, 0.075, 4), 7, { color: W }), M4.trs(sd * 0.17, -0.14, 0.3, 0, 0, sd * 0.42)); mb.add(new MB().lathe(sph(0.08, 0.07, 3), 5, { color: W }), M4.trs(sd * 0.35, -0.24, 0.24)); } return mb; };
-const ovLegs = () => { const mb = new MB(); for (const sd of [-1, 1]) for (let k = 0; k < 6; k++) tube(mb, [[sd * 0.26, 0.2, -0.52 + k * 0.2], [sd * 0.44, 0.12, -0.52 + k * 0.2], [sd * 0.48, 0, -0.5 + k * 0.2]], 0.028, 4, { color: () => [0.2, 0.2, 0.28, 1] }); return mb; };
 export class Ovillo extends Npc {
   constructor(s, g) { super(s, g, 'ovillo'); this.r = 1.05; this.hy = 1.5; this.headF = 0.5; }
   update(g, dt) { super.update(g, dt); hail(g, this, 'ball'); }
   draw(g) {
-    const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT; let hop = 0, lean = 0, curl = 0, spin = 0, sy = 1 + Math.sin(T * 1.6) * 0.02, nod = Math.sin(T * 1.3) * 0.04 + talk * Math.sin(T * 13) * 0.05;
-    if (e === 'curl') { const k = clamp(et / 2.0, 0, 1); curl = smooth(0, 0.18, k) * (1 - smooth(0.82, 1, k)); spin = smooth(0.12, 0.9, k) * TAU * 4; hop = Math.sin(clamp((k - 0.12) / 0.76, 0, 1) * PI) * 0.35 * curl; }
-    else if (e === 'hop') hop = Math.abs(Math.sin(et * 8)) * 0.3 * Math.exp(-et * 1.5); else if (e === 'lean') lean = 0.14 * smooth(0, 0.4, et); else if (e === 'sad') { lean = 0.12; nod -= 0.25 * smooth(0, 0.4, et); } else if (e === 'laugh') { sy += Math.sin(et * 22) * 0.05 * Math.exp(-et * 0.8); nod += Math.sin(et * 22) * 0.12 * Math.exp(-et * 0.8); }
-    const S = 1.3, R = 0.46 * S, base = M4.trs(this.x, this.y + hop, this.z, this.yaw, 0, 0, S, S * sy, S);
-    // siete placas: tendido forman un lomo; al encogerse se cierran en rueda
-    const M = M4.mul(base, M4.trs(0, 0.5 + curl * 0.06, 0, 0, lean + spin, 0));
-    for (let k = 0; k < 7; k++) {
-      const u = (k - 3) / 3, flatZ = u * 0.6, a = u * PI * 0.86, cz = Math.sin(a) * 0.3, cy = Math.cos(a) * 0.3 - 0.02, sz = lerp(1 - Math.abs(u) * 0.34, 1, curl);
-      g.r.draw(kit(g, 'ovSeg' + (k % 2), ovSeg(k)), m, M4.mul(M, M4.trs(0, lerp(0.02, cy, curl), lerp(flatZ, cz, curl), 0, a * curl, 0, sz, sz * lerp(1 - Math.abs(u) * 0.2, 0.62, curl), lerp(0.34, 0.5, curl))));
-    }
-    if (curl < 0.6) { const k = 1 - curl / 0.6, Hm = M4.mul(M, M4.trs(0, 0.36, 0.78, 0, nod - 0.05, 0, k, k, k)); g.r.draw(kit(g, 'ovHead', ovHead), m, Hm); g.r.draw(kit(g, 'ovTache', ovTache), m, M4.mul(Hm, M4.trs(0, talk * Math.abs(Math.sin(T * 15)) * -0.045, 0))); g.r.draw(kit(g, 'ovLegs', ovLegs), m, M4.mul(M, M4.trs(0, -0.5 + 0.0, 0, 0, 0, 0, 1, k, 1))); }
-    g.shadow(this.x, this.z, 1.5);
-    if (!g.save.flags.ball && !this.talkT) teachMark(g, this, 'ball', 2.5);
+    drawNeighbor(g,this);
+    if (!g.save.flags.ball && !this.talkT) teachMark(g, this, 'ball', 1.34);
   }
 }
 // ---------------------------------------------------------------- Vilano: semilla de diente de león que no acaba de irse
-const vilSeed = () => { const mb = new MB().lathe(sph(0.15, 0.25, 6), 8, { color: lit([0.62, 0.42, 0.24, 1], 0.4) }), W = flat([1, 1, 1, 1]), K = flat([0.08, 0.05, 0.04, 1]); for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.05, 0.065, 3), 6, { color: W }), M4.trs(s * 0.065, 0.06, 0.125)); mb.add(new MB().lathe(sph(0.026, 0.036, 3), 5, { color: K }), M4.trs(s * 0.065, 0.055, 0.165)); mb.add(new MB().lathe(sph(0.03, 0.02, 3), 5, { color: flat([0.95, 0.55, 0.45, 1]) }), M4.trs(s * 0.11, -0.03, 0.1)); } tube(mb, [[0, 0.22, 0], [0.02, 0.6, 0], [0, 0.95, 0]], 0.014, 4, { color: () => [0.86, 0.9, 0.7, 1] }); return mb; };
 export class Vilano extends Npc {
-  constructor(s, g) { super(s, g, 'vilano'); this.r = 0.8; this.hy = 2.1; this.headF = 0; this.spin = 0; }
-  update(g, dt) { super.update(g, dt); hail(g, this, 'glide'); }
+  constructor(s, g) {
+    super(s, g, 'vilano'); this.r = 0.8; this.hy = 2.1; this.headF = 0; this.spin = 0; this.flying = false; this.flyT = 0;
+    if (g.save.flags.vilanoFlew && !g.epilogue) {
+      this.dead = true;
+      const sol = g.world.solids.find((q) => q.ent === this); if (sol) sol.off = true;
+    }
+  }
+  onGust(g, yaw, d) {
+    if (this.flying || g.save.flags.vilanoFlew || d >= 6.5) return;
+    recordBestiary(g, 'vilano', false);
+    if (g.story.vilanoFly) g.story.vilanoFly(g, this);
+    else {
+      this.flying = true; this.canInteract = false; g.save.flags.vilanoFlew = 1;
+      const sol = g.world.solids.find((q) => q.ent === this); if (sol) sol.off = true;
+      g.sfx('gust'); g.sfx('shine');
+    }
+  }
+  update(g, dt) {
+    if (this.flying) {
+      this.flyT = (this.flyT || 0) + dt; this.canInteract = false;
+      const sol = g.world.solids.find((q) => q.ent === this); if (sol) sol.off = true;
+      const a = this.flyT * 2.8, rad = 0.7 + this.flyT * 0.45;
+      this.x += Math.cos(a) * rad * dt * 2.2; this.z += Math.sin(a) * rad * dt * 2.2;
+      this.y += (2.4 + this.flyT * 0.7) * dt; this.yaw += dt * 4.5; this.spin += dt * 9;
+      if (Math.random() < dt * 16) g.fx.add('spark', { x: this.x + (Math.random() - 0.5) * 0.6, y: this.y + 1.4, z: this.z + (Math.random() - 0.5) * 0.6, vy: 0.6, size: 0.14, life: 0.9, r: 1, g: 0.98, b: 0.85, fadeIn: 0.15 });
+      if (this.flyT > 12) this.dead = true;
+      return;
+    }
+    super.update(g, dt); hail(g, this, 'glide');
+  }
   draw(g) {
-    const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT; let up = 1.15 + Math.sin(T * 1.4) * 0.16, sp = 0.5, tilt = Math.sin(T * 0.9) * 0.12;
-    if (e === 'twirl') { const k = Math.sin(clamp(et / 1.4, 0, 1) * PI); up += k * 0.8; sp = 0.5 + k * 9; } else if (e === 'rise') up += 0.35 * smooth(0, 0.5, et); else if (e === 'sad') { up -= 0.3 * smooth(0, 0.5, et); tilt += 0.2; } else if (e === 'lean') tilt = 0.25;
-    this.spin += (g.dt || 0) * sp; const M = M4.trs(this.x + Math.sin(T * 0.7) * 0.1, this.y + up, this.z, this.yaw, tilt, Math.sin(T * 1.1) * 0.08, 1.2);
-    g.r.draw(kit(g, 'vilSeed', vilSeed), m, M); g.r.draw(kit(g, 'vilCrown', crownMesh), m, M4.mul(M, M4.trs(0, 0.95, 0, this.spin, 0, 0)));
-    g.shadow(this.x, this.z, 0.6);
-    if (!g.save.flags.glide && !this.talkT) teachMark(g, this, 'glide', 3.9);
+    drawNeighbor(g,this);
+    if (!g.save.flags.glide && !this.talkT && !this.flying) teachMark(g, this, 'glide', 3.4);
   }
 }
 // ---------------------------------------------------------------- Doña Brillos: la urraca que colecciona lo que brilla
-const urBody = () => {
-  const mb = new MB().lathe(sph(0.32, 0.38, 7), 10, { cy: 0.5, color: (x, y, z, t, a, nx, ny) => { const s = 0.7 + 0.35 * ny; return z > 0.02 && y < 0.62 ? [0.96 * s + 0.04, 0.96 * s + 0.04, 0.93 * s + 0.04, 1] : [0.07 + 0.05 * s, 0.08 + 0.07 * s, 0.14 + 0.16 * s, 1]; } });
-  mb.add(new MB().lathe(sph(0.1, 0.05, 4), 6, { color: (x, y, z, t, a, nx, ny) => [0.05, 0.22 + 0.16 * ny, 0.3 + 0.2 * ny, 1] }), M4.trs(0, 0.42, -0.62, 0, 0.5, 0, 1, 1, 5));
-  for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.1, 0.26, 4), 6, { color: (x, y) => (y > 0.02 ? [0.95, 0.95, 0.92, 1] : [0.06, 0.1, 0.26, 1]) }), M4.trs(s * 0.3, 0.5, -0.08, 0, 0.5, s * 0.12, 0.5, 1, 1.5)); mb.add(new MB().lathe(sph(0.05, 0.03, 3), 5, { color: flat([0.16, 0.13, 0.12, 1]) }), M4.trs(s * 0.12, 0.05, 0.1, 0, 0, 0, 1, 1, 2)); tube(mb, [[s * 0.12, 0.05, 0.05], [s * 0.11, 0.2, 0]], 0.02, 4, { color: () => [0.16, 0.13, 0.12, 1] }); }
-  return mb;
-};
-const urHead = () => { const mb = new MB().lathe(sph(0.21, 0.2, 6), 9, { color: (x, y, z, t, a, nx, ny) => { const s = 0.7 + 0.4 * ny; return [0.07 + 0.05 * s, 0.08 + 0.06 * s, 0.13 + 0.12 * s, 1]; } }); mb.add(new MB().lathe(sph(0.055, 0.05, 3), 6, { color: lit([0.2, 0.18, 0.2, 1], 0.4) }), M4.trs(0, -0.02, 0.26, 0, 0, 0, 1, 1, 2.6)); for (const s of [-1, 1]) { mb.add(new MB().lathe(sph(0.055, 0.06, 3), 6, { color: flat([1, 1, 1, 1]) }), M4.trs(s * 0.13, 0.05, 0.13)); mb.add(new MB().lathe(sph(0.03, 0.035, 3), 5, { color: flat([0.04, 0.03, 0.04, 1]) }), M4.trs(s * 0.15, 0.05, 0.165)); } return mb; };
 const urNest = () => { const mb = new MB(); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, b = a + 2.2; tube(mb, [[Math.cos(a) * 0.75, 0.08 + (k % 3) * 0.07, Math.sin(a) * 0.75], [Math.cos((a + b) / 2) * 0.9, 0.2, Math.sin((a + b) / 2) * 0.9], [Math.cos(b) * 0.75, 0.1 + (k % 2) * 0.08, Math.sin(b) * 0.75]], 0.045, 4, { color: (t, nx, ny) => [0.4 + 0.1 * ny, 0.28 + 0.08 * ny, 0.16, 1] }); } for (const [x, z, s, c] of [[0.5, 0.45, 0.1, [1, 0.82, 0.3, 1]], [-0.55, 0.3, 0.08, [0.75, 0.9, 1, 1]], [0.2, 0.7, 0.07, [1, 0.6, 0.5, 1]], [-0.3, 0.62, 0.09, [1, 0.9, 0.5, 1]]]) mb.add(new MB().lathe(sph(s, s, 3), 6, { color: lit(c, 0.3) }), M4.trs(x, 0.22, z)); return mb; };
 export class Urraca extends Npc {
   constructor(s, g) { super(s, g, 'urraca'); this.r = 1.0; this.hy = 1.75; this.headF = 0.4; }
   draw(g) {
-    const T = g.time, m = g.mats.plain, e = this.emote, et = this.emoteT, talk = this.talkT; let hop = 0, lean = 0, tilt = Math.sin(T * 0.8) * 0.08, nod = talk * Math.sin(T * 14) * 0.08;
+    const T = g.time, m = g.mats.plain, e = this.emote || (this.listening?'peck':null), et = this.listening||this.emoteT, talk = this.talkT; let hop = 0, lean = 0, tilt = Math.sin(T * 0.8) * 0.08, nod = talk * Math.sin(T * 14) * 0.08;
     if (e === 'tilt') tilt = 0.5 * smooth(0, 0.25, et); else if (e === 'peck') lean = Math.abs(Math.sin(clamp(et / 0.9, 0, 1) * PI * 2)) * 0.55; else if (e === 'flap') hop = Math.abs(Math.sin(et * 9)) * 0.35 * Math.exp(-et * 1.6); else if (e === 'no') tilt = Math.sin(et * 12) * 0.3 * Math.exp(-et * 1.5); else if (e === 'lean') lean = 0.22 * smooth(0, 0.3, et);
+    if(!e&&talk<.05){
+      const inspect=smooth(0,.41,T%6)*(1-smooth(1.7,2.07,T%6));
+      lean+=.52*inspect;tilt+=.281*inspect;
+      g.r.draw(g.G.drop.dew,g.mats.gold,M4.trs(this.x+.66*Math.sin(this.yaw),this.y+.36,this.z+.66*Math.cos(this.yaw),T,.39,0,1.14));
+    }
     g.r.draw(kit(g, 'urNest', urNest), m, M4.trs(this.x, this.y, this.z, 0.4, 0, 0, 1.25));
     const L = this.life || (this.life = new BirdLife()); L.step(g.dt || 0.016, talk ? 0.3 : 1);
     const flap = e === 'flap' ? Math.exp(-et * 1.3) : 0;
-    drawBird(g, 'magpie', M4.trs(this.x, this.y + 0.22 + hop, this.z, this.yaw, lean * 0.8, 0, 0.92), { fly: flap * 0.85, flap: et * 16, amp: 0.8, look: talk ? 0 : L.look, tilt: tilt + (talk ? 0 : L.tilt), nod: nod - lean * 0.5, blink: L.lid, beak: talk ? Math.abs(Math.sin(T * 13)) * 0.9 : 0, tail: flap, tailUp: L.tailUp + (e === 'peck' ? lean * 0.6 : 0) });
+    drawBird(g, 'magpie', M4.trs(this.x, this.y + 0.22 + hop, this.z, this.yaw, lean * 0.8, 0, 0.92), { fly: flap * 0.85, flap: et * 16, amp: 0.8, look: talk ? 0 : L.look, tilt: tilt + (talk ? 0 : L.tilt), nod: nod - lean * 0.5, blink: L.lid, beak: diction(g.ui.dialog,this).open, tail: flap, tailUp: L.tailUp + (e === 'peck' ? lean * 0.6 : 0) });
     g.shadow(this.x, this.z, 1.4);
-    if (!g.save.flags.metUrraca && !this.talkT) teachMark(g, this, 'pine', 2.9);
+    if (!g.save.flags.metUrraca && !this.talkT) teachMark(g, this, 'pine', 2.24);
+  }
+}
+
+// ---------------------------------------------------------------- Tocón del Reto de los Anillos
+const trialBarkMesh = () => new MB().lathe([[1.32, -0.2], [1.15, 0.2], [1.02, 0.65], [0.98, 1.02]], 10, {
+  uRep: 4, vRep: 0.6,
+  warp: (x, y, z, t, a) => { const k = 1 + 0.22 * Math.pow(Math.max(0, 1 - y / 0.7), 2) * (0.5 + 0.5 * Math.sin(a * 5)); return [x * k, y, z * k]; },
+  color: (x, y) => shade(clamp(0.18 + y * 0.55, 0.1, 0.8)),
+});
+const trialTopMesh = () => new MB().disc(0.98, 1.02, 10, { color: (x, z) => shade(0.64 - 0.18 * Math.hypot(x, z)) });
+export class TrialStump {
+  constructor(s, g) {
+    Object.assign(this, { x: s.x, y: s.y, z: s.z, r: 1.25, prompt: 'Reto', g, t: 0 });
+    g.world.solids.push({ x: s.x, z: s.z, r: 0.95, ent: this });
+  }
+  get canInteract() { return !(this.g && this.g.trial); }
+  interact(g) { if (g.trial) return; if (g.story.trial) g.story.trial(g, this); }
+  update(g, dt) {
+    this.t += dt;
+    if (Math.random() < dt * 4) {
+      const a = Math.random() * TAU, q = 0.2 + Math.random() * 0.8;
+      g.fx.add('spark', { x: this.x + Math.cos(a) * q, y: this.y + 1.08, z: this.z + Math.sin(a) * q, vy: 0.75 + Math.random() * 0.5, size: 0.13, life: 1.1, r: 1, g: 0.82, b: 0.34, fadeIn: 0.25 });
+    }
+  }
+  draw(g) {
+    const T = g.time, M = M4.trs(this.x, this.y, this.z);
+    g.r.draw(kit(g, 'trialBark', trialBarkMesh), g.mats.bark, M);
+    g.r.draw(kit(g, 'trialTop', trialTopMesh), g.mats.rings, M);
+    const k = 0.75 + 0.25 * Math.sin(T * 2.4);
+    for (const [q, y, sp, a] of [[1.02, 1.06, 0.7, 0.65], [0.64, 1.08, -1.1, 0.55], [0.34, 1.1, 1.5, 0.5]]) {
+      g.r.draw(g.G.quadXZ, g.mats.ringFx, M4.trs(this.x, this.y + y, this.z, T * sp, 0, 0, q), { tint: [1, 0.82, 0.34, a * k] });
+    }
+    g.r.draw(g.G.quadXZ, g.mats.glowAdd, M4.trs(this.x, this.y + 1.12, this.z, 0, 0, 0, 1.2 + Math.sin(T * 2) * 0.08), { tint: [1, 0.78, 0.3, 0.26 * k] });
+    g.shadow(this.x, this.z, 1.3);
   }
 }

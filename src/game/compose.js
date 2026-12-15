@@ -5,7 +5,7 @@ const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, NAMES = ['C', 'C#', 'D
 export const m2n = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
 export const n2m = (n) => { const x = /^([A-G])([#b]?)(-?\d)$/.exec(n); return PC[x[1]] + (x[2] === '#' ? 1 : x[2] === 'b' ? -1 : 0) + (+x[3] + 1) * 12; };
 const pcOf = (s) => PC[s[0]] + (s[1] === '#' ? 1 : s[1] === 'b' ? -1 : 0);
-const Q = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], sus4: [0, 5, 7], sus2: [0, 2, 7], dim: [0, 3, 6], aug: [0, 4, 8], add9: [0, 4, 7, 14], 6: [0, 4, 7, 9], m6: [0, 3, 7, 9], '7sus4': [0, 5, 7, 10], m7b5: [0, 3, 6, 10], 9: [0, 4, 7, 10, 14] };
+const Q = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], sus4: [0, 5, 7], sus2: [0, 2, 7], dim: [0, 3, 6], aug: [0, 4, 8], madd9: [0, 3, 7, 14], add9: [0, 4, 7, 14], 6: [0, 4, 7, 9], m6: [0, 3, 7, 9], '7sus4': [0, 5, 7, 10], m7b5: [0, 3, 6, 10], 9: [0, 4, 7, 10, 14] };
 function chord(sym) { const x = /^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/.exec(sym); if (!x || !(x[2] in Q)) throw new Error('acorde: ' + sym); const root = pcOf(x[1]); return { sym, root, bass: x[3] ? pcOf(x[3]) : root, pcs: Q[x[2]].map((i) => (root + i) % 12) }; }
 // 'G | D/F# | Am7 D7 | Asus4:3 A:2' -> [{c, len}]
 export function chart(str, meter) {

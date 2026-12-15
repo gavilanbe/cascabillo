@@ -1,3 +1,4 @@
+import { birdDress } from './neighbors.js';
 // Pájaros. Un mismo esqueleto para el arrendajo y la urraca: cuerpo con pecho, cabeza que mira y parpadea,
 // pico de dos piezas, alas de dos tramos (brazo con secundarias y mano con primarias) que se pliegan de verdad,
 // cola de plumas sueltas que se abre al frenar y patas que se recogen en vuelo.
@@ -6,12 +7,21 @@ import { MB } from '../engine/mesh.js';
 import { sph, tube } from './models.js';
 
 const PI = Math.PI, K = {}, kit = (g, key, fn) => K[key] || (K[key] = fn().build(g.r));
-const ell = (rx, ry, rz, col, n = 5, sides = 9) => new MB().lathe(sph(1, 1, n), sides, { warp: (x, y, z) => [x * rx, y * ry, z * rz], color: col });
+const ell = (rx, ry, rz, col, n = 5, sides = 9, uRep = 1, vRep = 1) => new MB().lathe(sph(1, 1, n), sides, { uRep, vRep, warp: (x, y, z) => [x * rx, y * ry, z * rz], color: col });
 const sh = (c, k = 0.3) => (x, y, z, t) => { const s = 1 - k + k * 1.6 * t; return [c[0] * s, c[1] * s, c[2] * s, 1]; };   // más claro arriba
 const flat = (c) => () => [c[0], c[1], c[2], 1];
 // pluma: plana, con la base en el origen y la punta hacia -Z
-const feather = (L, W, c, tip = null) => { const mb = new MB(); mb.add(ell(W, 0.022, L * 0.5, (x, y, z, t, a) => { const k = 0.82 + 0.3 * t; return [c[0] * k, c[1] * k, c[2] * k, 1]; }, 3, 6), M4.trs(0, 0, -L * 0.5)); if (tip) mb.add(ell(W * 0.8, 0.026, L * 0.2, flat(tip), 3, 6), M4.trs(0, 0, -L * 0.82)); return mb; };
-
+const feather = (L,W,c,tip=null)=>{
+  const mb=new MB();
+  const vane=new MB().lathe([[.16,0],[.86,.24],[1,.61],[.83,.779],[.536,.918],[.005,1]],8,{
+    color:(x,y,z,t,a)=>{
+      const col=tip&&y>.77?tip:c, k=.8+.23*t+.096*Math.cos(a*2);
+      return col.map(ch=>ch*k).concat(1);
+    },
+    warp:(x,y,z)=>[x+.41*y*y,y,z-.68*y*y]
+  });
+  return mb.add(vane,M4.trs(0,0,0,0,-PI/2,0,W,L,.021));
+};
 const SKIN = {
   jay: {
     body: [0.84, 0.64, 0.56], belly: [0.95, 0.82, 0.74], head: [0.86, 0.66, 0.57], beak: [0.2, 0.2, 0.24], leg: [0.66, 0.48, 0.38], iris: [0.62, 0.8, 0.95],
@@ -27,35 +37,19 @@ const SKIN = {
 
 function bodyMesh(kind) {
   const S = SKIN[kind], mb = new MB(), jay = kind === 'jay';
-  const two = (top, low, cut = 0.42) => (x, y, z, t, a) => { const k = smooth(cut - 0.08, cut + 0.08, t), s = 0.78 + 0.34 * t + Math.sin(a * 9 + t * 22) * 0.025; return [lerp(low[0], top[0], k) * s, lerp(low[1], top[1], k) * s, lerp(low[2], top[2], k) * s, 1]; };
-  mb.add(ell(0.5, 0.5, 0.9, two(S.body, S.belly, jay ? 0.3 : 0.44), 6, 10), M4.trs(0, 1.12, -0.02, 0, -0.6));       // tronco
-  mb.add(ell(0.45, 0.44, 0.48, two(S.body, jay ? S.belly : S.body, 0.3), 5, 10), M4.trs(0, 1.36, 0.32, 0, -0.3));       // pecho
-  mb.add(ell(0.3, 0.38, 0.3, sh(S.head, 0.2), 4, 8), M4.trs(0, 1.62, 0.48));                                              // cuello
-  mb.add(ell(0.3, 0.22, 0.34, flat(jay ? [0.97, 0.96, 0.93] : S.body), 4, 8), M4.trs(0, 0.9, -0.6, 0, -0.5));           // obispillo
+  // Con m.feather (overlay, 0.5 = neutro) los vértices del arrendajo modulan la textura sin quemarla.
+  const bTop = jay ? [0.5, 0.44, 0.4] : S.body, bLow = jay ? [0.92, 0.88, 0.84] : S.belly, hCol = jay ? [0.52, 0.46, 0.42] : S.head;
+  const two = (top, low, cut = 0.42) => (x, y, z, t, a) => { const k = smooth(cut - 0.08, cut + 0.08, t), s = (jay ? 0.76 + 0.36 * t : 0.78 + 0.34 * t) + Math.sin(a * 9 + t * 22) * 0.025; return [lerp(low[0], top[0], k) * s, lerp(low[1], top[1], k) * s, lerp(low[2], top[2], k) * s, 1]; };
+  mb.add(ell(0.5, 0.5, 0.9, two(bTop, bLow, jay ? 0.3 : 0.44), 6, 10, jay ? 2 : 1), M4.trs(0, 1.12, -0.02, 0, -0.6));   // tronco
+  mb.add(ell(0.45, 0.44, 0.48, two(bTop, jay ? bLow : bTop, 0.3), 5, 10, jay ? 2 : 1), M4.trs(0, 1.36, 0.32, 0, -0.3));   // pecho
+  mb.add(ell(0.3, 0.38, 0.3, sh(hCol, 0.2), 4, 8), M4.trs(0, 1.62, 0.48));                                                 // cuello
+  mb.add(ell(0.3, 0.22, 0.34, flat(jay ? [0.96, 0.96, 0.95] : S.body), 4, 8), M4.trs(0, 0.9, -0.6, 0, -0.5));             // obispillo
   for (const s of [-1, 1]) {
-    mb.add(ell(0.2, 0.3, 0.23, sh(S.belly, 0.2), 4, 7), M4.trs(s * 0.2, 0.72, 0.06));                   // calzones
+    mb.add(ell(0.2, 0.3, 0.23, sh(bLow, 0.2), 4, 7), M4.trs(s * 0.2, 0.72, 0.06));                                        // calzones
     if (!jay) mb.add(ell(0.13, 0.2, 0.34, flat([0.97, 0.97, 0.94]), 4, 7), M4.trs(s * 0.36, 1.42, -0.06, 0, -0.5, s * 0.3)); // hombros blancos
   }
   return mb;
 }
-function headMesh(kind) {
-  const S = SKIN[kind], mb = new MB(), jay = kind === 'jay';
-  mb.add(ell(0.34, 0.33, 0.37, (x, y, z, t, a) => { const s = 0.8 + 0.32 * t, st = jay && t > 0.72 && Math.sin(a * 11) > 0.25; return st ? [0.14, 0.13, 0.16, 1] : jay && t > 0.72 ? [0.96 * s, 0.95 * s, 0.92 * s, 1] : [S.head[0] * s, S.head[1] * s, S.head[2] * s, 1]; }, 6, 11));
-  if (jay) mb.add(ell(0.2, 0.15, 0.17, flat([0.98, 0.97, 0.95]), 4, 7), M4.trs(0, -0.17, 0.2));                         // garganta blanca
-  mb.add(new MB().lathe([[0.125, 0], [0.1, 0.16], [0.055, 0.36], [0.012, 0.52]], 7, { color: (x, y, z, t) => [S.beak[0] + 0.12 * t, S.beak[1] + 0.12 * t, S.beak[2] + 0.12 * t, 1], squashZ: 0.72 }), M4.trs(0, 0.02, 0.3, 0, PI / 2 + 0.06, 0));   // pico de arriba
-  for (const s of [-1, 1]) {
-    if (jay) mb.add(ell(0.05, 0.1, 0.15, flat([0.1, 0.1, 0.12]), 3, 6), M4.trs(s * 0.21, -0.12, 0.25, 0, 0.5));        // bigotera
-    mb.add(ell(0.1, 0.115, 0.06, flat([1, 1, 1]), 4, 8), M4.trs(s * 0.2, 0.09, 0.25, s * 0.5));                           // ojo
-    mb.add(ell(0.07, 0.085, 0.04, flat(S.iris), 4, 8), M4.trs(s * 0.222, 0.09, 0.29, s * 0.5));
-    mb.add(ell(0.045, 0.058, 0.03, flat([0.03, 0.03, 0.05]), 3, 7), M4.trs(s * 0.236, 0.09, 0.315, s * 0.5));
-    mb.add(ell(0.018, 0.02, 0.012, flat([1, 1, 1]), 3, 5), M4.trs(s * 0.225, 0.125, 0.34));
-    mb.add(ell(0.045, 0.03, 0.03, flat([0.98, 0.62, 0.58]), 3, 6), M4.trs(s * 0.27, -0.06, 0.2));                         // colorete
-  }
-  return mb;
-}
-const jawMesh = (kind) => new MB().lathe([[0.1, 0], [0.075, 0.16], [0.035, 0.34], [0.01, 0.44]], 6, { color: (x, y, z, t) => { const c = SKIN[kind].beak; return [c[0] * 0.8 + 0.1 * t, c[1] * 0.8 + 0.1 * t, c[2] * 0.8 + 0.1 * t, 1]; }, squashZ: 0.5 });
-const lidMesh = (kind) => ell(0.108, 0.12, 0.07, flat(SKIN[kind].head.map((v) => v * 0.85)), 4, 8);
-const crestMesh = () => { const mb = new MB(); for (const [x, l] of [[-0.09, 0.3], [0, 0.38], [0.09, 0.3]]) mb.add(feather(l, 0.07, [0.9, 0.86, 0.82], [0.14, 0.13, 0.16]), M4.trs(x, 0, 0, x * -1.5)); return mb; };
 // brazo: del hombro a la muñeca hacia +X, con cobertoras encima y secundarias colgando hacia atrás
 function wingInMesh(kind) {
   const S = SKIN[kind], mb = new MB();
@@ -63,6 +57,10 @@ function wingInMesh(kind) {
   for (let k = 0; k < 5; k++) mb.add(feather(0.74 - k * 0.02, 0.15, S.sec[k]), M4.trs(0.1 + k * 0.165, -0.012 * k, -0.1, k * 0.07));
   if (kind === 'jay') mb.add(ell(0.17, 0.05, 0.13, (x, y, z, t, a) => (Math.sin(a * 9 + 1) > 0 ? [0.2, 0.55, 1.0, 1] : [0.06, 0.1, 0.2, 1]), 3, 10), M4.trs(0.68, 0.05, -0.16, 0.3, 0, 0, 1.25));   // el espejuelo azul listado
   else mb.add(ell(0.2, 0.05, 0.15, flat([0.08, 0.3, 0.6]), 3, 8), M4.trs(0.5, 0.05, -0.1));
+  for(let i=0;i<6;i++){
+    const c=kind==='jay'?(i%2?[.06,.114,.24]:[.17,.62,1]):(i%2?[.067,.51,.51]:[.072,.178,.277]);
+    mb.add(ell(.064,.037,.168,flat(c),5,8),M4.trs(.159+.087*i,.101,-.112-i*.019,.17));
+  }
   return mb;
 }
 // mano: primarias en abanico desde la muñeca
@@ -79,29 +77,29 @@ function legsMesh(kind) {
 }
 
 // pose: { fly 0..1, flap (fase), amp, look, nod, tilt, blink 0..1, beak 0..1, crest 0..1, tail 0..1 (abanico), tailUp }
-export function drawBird(g, kind, B, q = {}) {
+export function drawBird(g, kind, B, q = {}, emit = (m,mat,M)=>g.r.draw(m,mat,M)) {
   const m = g.mats, S = SKIN[kind], fly = q.fly ?? 0, fold = 1 - fly, amp = (q.amp ?? 1) * fly, ph = q.flap || 0, T = g.time;
-  const st = Math.sin(ph), bob = -st * 0.07 * amp, lean = fly * 0.5, base = M4.mul(B, M4.mul(M4.trs(0, 0.96 + bob, 0, 0, lean, 0), M4.trs(0, -1.1, 0))),   // en vuelo se tiende; posado va más bajo sobre las patas
+  const st = Math.sin(ph), bob = -st * 0.07 * amp, lean = q.lean ?? fly * 0.5, base = M4.mul(B, M4.mul(M4.trs(0, 0.96 + bob - (q.crouch||0), 0, 0, lean, 0), M4.trs(0, -1.1, 0))),   // en vuelo se tiende; posado va más bajo sobre las patas
     k2 = (key, fn) => kit(g, kind + key, () => fn(kind));
-  g.r.draw(k2('body', bodyMesh), m.plainLit, base);
+  const bm = kind === 'jay' ? m.feather : m.plainLit;
   // cabeza: va sola, mira, asiente, parpadea, y abre el pico
   const H = M4.mul(base, M4.trs(0, 1.84 - bob * 0.7, 0.58, q.look || 0, (q.nod || 0) - lean * 0.8, q.tilt || 0));
-  g.r.draw(k2('head', headMesh), m.plainLit, H);
-  const open = q.beak || 0; g.r.draw(k2('jaw', jawMesh), m.plainLit, M4.mul(H, M4.trs(0, -0.035, 0.3, 0, PI / 2 + 0.1 + open * 0.55, 0)));
-  const bl = q.blink || 0; if (bl > 0.04) for (const s of [-1, 1]) g.r.draw(k2('lid', lidMesh), m.plainLit, M4.mul(H, M4.trs(s * 0.2, 0.09 + 0.11 * (1 - bl), 0.25, s * 0.5, 0, 0, 1, bl, 1)));
-  if (kind === 'jay') g.r.draw(kit(g, 'crest', crestMesh), m.plainLit, M4.mul(H, M4.trs(0, 0.27, -0.04, 0, 0.25 + (q.crest || 0) * 0.85, 0)));
+  if(q.measure)return H;
+  emit(k2('body', bodyMesh), bm, base);
+  birdDress(g,kind,base,H,q,emit);
   // alas
   const a1 = st * 0.95 * amp, a2 = Math.sin(ph - 1.0) * 0.6 * amp, sweep = Math.cos(ph) * 0.18 * amp;
   for (const s of [-1, 1]) {
     const Wi = M4.mul(base, M4.trs(s * (0.42 + fold * 0.04), 1.46 - fold * 0.1, 0.12 + fold * 0.14, s * (fold * 1.42 + sweep), fold * 0.62, s * (a1 - fold * 0.5), s, 1, 1));
-    g.r.draw(k2('wingIn', wingInMesh), m.plainLit, Wi);
-    g.r.draw(k2('wingOut', wingOutMesh), m.plainLit, M4.mul(Wi, M4.trs(0.86, 0, 0, fold * 0.3 - Math.max(0, -Math.cos(ph)) * 0.35 * amp, 0, a2, 1 - fold * 0.25)));
+    emit(k2('wingIn', wingInMesh), m.plainLit, Wi);
+    emit(k2('wingOut', wingOutMesh), m.plainLit, M4.mul(Wi, M4.trs(0.86, 0, 0, fold * 0.3 - Math.max(0, -Math.cos(ph)) * 0.35 * amp, 0, a2, 1 - fold * 0.25)));
   }
   // cola: plumas sueltas en abanico
   const sp = q.tail ?? fly * 0.5, tu = q.tailUp ?? 0, TB = M4.mul(base, M4.trs(0, 0.9, -0.74, 0, 0.42 - fold * 0.2 - tu + st * 0.06 * amp, 0));
-  for (let k = 0; k < 5; k++) { const d = k - 2; g.r.draw(kit(g, kind + 'tf' + Math.abs(d), () => feather(S.tailL[k], S.tailW, S.tail, kind === 'jay' ? null : [0.2, 0.1, 0.3])), m.plainLit, M4.mul(TB, M4.trs(d * 0.05, -Math.abs(d) * 0.012, 0, -d * (0.06 + sp * 0.2), 0, d * 0.08))); }
+  for (let k = 0; k < 5; k++) { const d = k - 2; emit(kit(g, kind + 'tf' + Math.abs(d), () => feather(S.tailL[k], S.tailW, S.tail, kind === 'jay' ? null : [0.2, 0.1, 0.3])), m.plainLit, M4.mul(TB, M4.trs(d * 0.05, -Math.abs(d) * 0.012, 0, -d * (0.06 + sp * 0.2), 0, d * 0.08))); }
   // patas: a tierra, o recogidas contra la tripa
-  g.r.draw(k2('legs', legsMesh), m.plainLit, M4.mul(base, M4.trs(0, 0.72, 0.06, 0, fly * 1.25, 0, 1, 0.8 - fly * 0.2, 1)));
+  emit(k2('legs', legsMesh), m.plainLit, M4.mul(base, M4.trs(0, 0.72, 0.06, 0, fly * 1.25, 0, 1, 0.8 - fly * 0.2, 1)));
+  return H;
 }
 
 // Vida propia: cada pájaro lleva su reloj de mirar, parpadear y sacudir la cola.

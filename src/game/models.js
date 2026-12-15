@@ -2,14 +2,14 @@
 import { MB, shade, GREY } from '../engine/mesh.js';
 import { M4, TAU, lerp, clamp } from '../engine/math.js';
 import { material } from '../engine/gl.js';
-import { burstMesh, samaraParts2, heroParts2, weevilParts2, waspParts2, gallParts2, snailParts2, shroomParts2 } from './chars.js';
+import { burstMesh, samaraParts2, heroParts2 } from './chars.js';
 
 const PI = Math.PI;
 // Perfil de esfera/elipsoide para tornear: n segmentos, radio r, semialtura h.
 export function sph(r, h = r, n = 6, y0 = 0) { const o = []; for (let k = 0; k <= n; k++) { const a = -PI / 2 + (k / n) * PI; o.push([Math.max(0.0001, Math.cos(a) * r), y0 + Math.sin(a) * h]); } return o; }
 const litc = (x, y, z, t, ang, nx, ny, nz) => shade(0.52 + 0.42 * ny + 0.1 * nx);
 const flat = (c) => () => c;
-const DARK = [0.06, 0.05, 0.07, 1], WHITE = [0.98, 0.98, 0.95, 1];
+const DARK = [0.06, 0.05, 0.07, 1];
 
 export function tube(mb, pts, rad, sides = 5, o = {}) {
   const { uRep = 1, vRep = 1, color = null } = o, n = pts.length, base = mb.count;
@@ -30,150 +30,75 @@ export function tube(mb, pts, rad, sides = 5, o = {}) {
   for (let k = 0; k < n - 1; k++) for (let s = 0; s < sides; s++) { const a = base + k * w + s; mb.quadI(a, a + 1, a + w + 1, a + w); }
   return mb;
 }
-const RX90 = M4.trs(0, 0, 0, 0, PI / 2, 0);
-function ellipsoidZ(rx, ry, rz, n = 6, sides = 8, color = litc, uRep = 1) { // eje largo en Z
-  const m = new MB(); m.lathe(sph(1, 1, n), sides, { color: (x, y, z, t, a, nx, ny, nz) => color(x, -z, y, t, a, nx, -nz, ny), uRep });
-  return new MB().add(m, M4.mul(M4.trs(0, 0, 0, 0, 0, 0, rx, ry, rz), RX90));
-}
 
 export function makeMaterials(T) {
   const m = material, lit = 0.55;
   return {
-    grass: m({ t0: T.grass, t1: T.moss }), path: m({ t0: T.grass, t1: T.dirt }), bed: m({ t0: T.riverbed }),
-    rockTop: m({ t0: T.rockTop }), rock: m({ t0: T.rock }), bark: m({ t0: T.bark }), root: m({ t0: T.root }), rings: m({ t0: T.rings, clamp: true }), ringsBig: m({ t0: T.ringsBig, clamp: true }),
-    woodFloor: m({ t0: T.woodFloor, t1: T.resin }), woodPath: m({ t0: T.woodFloor, t1: T.dirt }), woodTop: m({ t0: T.woodTop }), woodWall: m({ t0: T.woodWall }),
-    leafMass: m({ t0: T.leafMass, sway: 0.07 }),
-    leaves: m({ t0: T.leaves, blend: 'cutout', cut: 0.5, sway: 0.12 }), autumn: m({ t0: T.autumn, blend: 'cutout', cut: 0.5, sway: 0.12 }),
+    enamel:m({t0:T.plain,lit:.96}),
+    bast:m({t0:T.plain}),
+    duff:m({t0:T.plain,sway:.032,cast:false}),
+    fronds:m({t0:T.plain,sway:.153,cast:false}),
+    drizzle:m({t0:T.plain,blend:'blend',cast:false,order:6}),
+    raft:m({t0:T.plain,lit:.3,sway:-.023}),
+    raftLight:m({t0:T.plain,lit:.32,emit:1.04,cast:false,sway:-.023}),
+    streak:m({t0:T.plain,blend:'blend',cast:false,order:8,emit:.62}),
+    painted:m({t0:T.plain,lit:.3}),
+    lantern:m({t0:T.plain,lit:.32,emit:1.04,cast:false}),
+    gravel:m({ t0:T.plain, cast:false }),
+    herb: m({ t0: T.plain, sway: 0.058, cast: false }),
+    wildflower: m({ t0: T.plain, sway: 0.058, emit: 0.24, cast: false }),
+    sole:m({t0:T.sole, mode:4, blend:'decal', cast:false}),
+    groundShade: m({ t0: T.dot, mode: 4, blend: 'decal', tint: [0.03,0.045,0.11,1] }),
+    grass: m({ terrain:1, t0: T.grass, t1: T.moss }), path: m({ terrain:2, t0: T.grass, t1: T.dirt }), bed: m({ t0: T.riverbed }),
+    burrowFloor: m({ terrain:1, t0: T.burrowFloor, t1: T.dirt }), burrowPath: m({ terrain:2, t0: T.burrowFloor, t1: T.dirt }),
+    mossFloor: m({ terrain:1, t0: T.mossFloor, t1: T.moss }), mossPath: m({ terrain:2, t0: T.mossFloor, t1: T.dirt }),
+    boulder:m({ t0:T.rock, t1:T.moss, terrain:4 }),
+    rock: m({ t0:T.rock, t1:T.moss, terrain:3 }), bark: m({ t0: T.bark }), root: m({ t0: T.root }), rings: m({ t0: T.rings, clamp: true }), ringsBig: m({ t0: T.ringsBig, clamp: true }),
+    woodFloor: m({ terrain:1, t0: T.woodFloor, t1: T.resin }), woodPath: m({ terrain:2, t0: T.woodFloor, t1: T.dirt }), woodTop: m({ t0: T.woodTop }), woodWall: m({ t0: T.woodWall }),
+    leafMass: m({ cast: false, t0: T.leafMass, sway: 0.07 }),
+    leaves: m({ cast: false, t0: T.leaves, blend: 'cutout', cut: 0.5, sway: 0.12 }), autumn: m({ cast: false, t0: T.autumn, blend: 'cutout', cut: 0.5, sway: 0.12 }),
     tuft: m({ t0: T.tuft, blend: 'cutout', cut: 0.5, sway: 0.09 }), fern: m({ t0: T.fern, blend: 'cutout', cut: 0.5, sway: 0.07 }),
-    bramble: m({ t0: T.bramble, blend: 'cutout', cut: 0.5 }), litter: m({ t0: T.leafbit, blend: 'cutout', cut: 0.5, clamp: true }),
-    farTrunks: m({ t0: T.farTrunks, fogK: 0.75 }), farTops: m({ t0: T.farTops, blend: 'cutout', cut: 0.5, fogK: 0.8, sway: 0.1 }),
+    bramble: m({ t0: T.bramble, blend: 'cutout', cut: 0.5 }), litter: m({ cast: false, t0: T.leafbit, blend: 'cutout', cut: 0.5, clamp: true }),
+    farTrunks: m({ cast: false, t0: T.farTrunks, fogK: 0.75 }), farTops: m({ cast: false, t0: T.farTops, blend: 'cutout', cut: 0.5, fogK: 0.8, sway: 0.1 }),
     sky: m({ t0: T.sky, mode: 3, blend: 'sky' }), skyDusk: m({ t0: T.skyDusk, mode: 3, blend: 'sky' }), skyDark: m({ t0: T.skyDark, mode: 3, blend: 'sky' }),
-    water: m({ t0: T.waterA, t1: T.waterB, mode: 1, blend: 'blend', sway: -0.045, tint: [0.25, 0.5, 0.5, 0.76], tint1: [0.6, 0.86, 0.82], pan: [0.021, 0.013, -0.012, 0.027], uvs: [1, 1.7], order: 1 }),
-    resin: m({ t0: T.waterA, t1: T.waterB, mode: 1, blend: 'blend', tint: [0.95, 0.6, 0.12, 0.9], tint1: [0.9, 0.7, 0.3], pan: [0.006, 0.004, -0.004, 0.007], uvs: [1, 1.7], order: 1 }),
-    fall: m({ t0: T.fall, t1: T.waterB, mode: 1, blend: 'blend', tint: [0.62, 0.84, 0.88, 0.9], tint1: [0.95, 1, 1], pan: [0, -0.55, 0.02, -0.33], uvs: [1, 0.7], order: 2 }),
+    water: m({ t0:T.waterA, t1:T.waterB, mode:1, surface:true, blend:'blend', sway:-.031, order:1 }),
+    resin: m({ t0:T.waterA, t1:T.waterB, mode:1, surface:true, blend:'blend', sway:-.012, order:1 }),
+    fall: m({ t0:T.fall, t1:T.waterB, mode:1, blend:'blend', pan:[0,-1.34,.036,-.74], order:2 }),
+    lilies: m({ t0:T.plain, sway:-0.045, cast:false }),
+    sunbeam: m({ t0:T.rays, mode:5, blend:'add', pan:[0.008,0,0,0], fogK:0, order:5 }),
     rays: m({ t0: T.rays, mode: 4, blend: 'add', tint: [1, 0.95, 0.7, 0.3], pan: [0.012, 0, 0, 0], fogK: 0, order: 5 }),
     dew: m({ t0: T.env, mode: 2, tint: [0.75, 1, 0.95, 1] }), gold: m({ t0: T.envGold, mode: 2 }),
+    ink: m({ t0: T.plain, emit: -1, cast: false }),
     plain: m({ t0: T.plain }), plainLit: m({ t0: T.plain, lit }), glowAdd: m({ t0: T.dot, mode: 4, blend: 'add', fogK: 0, order: 6 }),
-    shadow: m({ t0: T.dot, mode: 4, blend: 'decal', tint: [0, 0, 0, 0.42], order: 0 }),
-    part: m({ t0: T.dot, mode: 4, blend: 'blend', order: 7 }), partAdd: m({ t0: T.spark, mode: 4, blend: 'add', fogK: 0, order: 8 }),
-    partLeaf: m({ t0: T.leafbit, mode: 4, blend: 'cutout', cut: 0.5, tint: [2, 2, 2, 1] }), ringFx: m({ t0: T.ring, mode: 4, blend: 'add', fogK: 0, order: 6 }),
+    shadow: m({ t0: T.dot, mode: 4, blend: 'decal', tint: [.072,.027,.093,.37], order: 0 }),
+    stream: m({t0:T.stream,mode:4,blend:'add',fogK:.38,order:6}),
+    flecks: m({t0:T.flecks,mode:4,blend:'blend',cut:.01,order:7}),
+    lights: m({t0:T.flecks,mode:4,blend:'add',fogK:.28,order:8}),
+    partAdd: m({ t0: T.spark, mode: 4, blend: 'add', fogK: 0, order: 8 }),
+    wake: m({t0:T.wake,mode:4,blend:'blend',fogK:.62,order:5}),
+    ringFx: m({ t0: T.ring, mode: 4, blend: 'add', fogK: 0, order: 6 }),
     arc: m({ t0: T.arc, mode: 4, blend: 'add', fogK: 0, order: 9 }),
     acorn: m({ t0: T.acorn, lit }), cap: m({ t0: T.cap, lit }), twig: m({ t0: T.twig, lit }), blade: m({ t0: T.blade, lit: 0.3 }), bladeGlow: m({ t0: T.blade, mode: 4, blend: 'add', fogK: 0, order: 6, depthWrite: false }),
     weevil: m({ t0: T.weevil, lit }), wasp: m({ t0: T.wasp, lit }), wing: m({ t0: T.wing, mode: 4, blend: 'blend', order: 7 }), gall: m({ t0: T.gall, lit }),
     shell: m({ t0: T.shell, lit }), slug: m({ t0: T.slug, lit }), shroomCap: m({ t0: T.shroomCap, lit }), shroomStem: m({ t0: T.shroomStem, lit }),
-    walnut: m({ t0: T.walnut, lit }), walnutIn: m({ t0: T.walnutIn, lit }), feather: m({ t0: T.feather, lit }), jayWing: m({ t0: T.jayWing, lit }),
+    feather: m({ t0: T.feather, lit }), jayWing: m({ t0: T.jayWing, lit }),
     plank: m({ t0: T.plank, lit: 0.6 }), paper: m({ t0: T.paper, lit: 0.25 }), hudBark: m({ t0: T.bark, lit: 0.6 }), hudFlat: m({ t0: T.white, mode: 4, blend: 'blend' }), hudRings: m({ t0: T.rings, clamp: true, lit: 0.2 }),
     sprout: m({ t0: T.sprout, lit: 0.3 }), petal: m({ t0: T.petal, lit: 0.3 }),
+    toad: m({ t0: T.toad, lit }), biolum: m({ emit: 1, t0: T.biolum, lit: 0.25 }), chitin: m({ t0: T.chitin, lit: 0.6 }),
   };
 }
 
-// ---------------------------------------------------------------- personajes
-function heroParts() {
-  const P = {};
-  P.body = new MB().lathe([[0.001, 0], [0.07, 0.03], [0.2, 0.14], [0.3, 0.3], [0.335, 0.45], [0.32, 0.58], [0.27, 0.68], [0.001, 0.7]], 10, { color: (x, y, z, t, a, nx, ny, nz) => { const c = shade(0.5 + 0.4 * ny + 0.1 * nx); if (z > 0.1 && Math.abs(Math.abs(x) - 0.2) < 0.09 && y > 0.25 && y < 0.36) { c[0] += 0.16; c[2] -= 0.05; } return c; }, phase: PI / 10 });
-  P.cap = new MB().lathe([[0.001, -0.02], [0.3, -0.03], [0.385, 0.0], [0.39, 0.07], [0.33, 0.2], [0.2, 0.29], [0.07, 0.33], [0.045, 0.4], [0.05, 0.45], [0.001, 0.46]], 10, { uRep: 2, vRep: 1.2, color: litc, warp: (x, y, z) => (y > 0.33 ? [x + (y - 0.33) * 0.5, y, z] : [x, y, z]) });
-  const eyes = new MB();
-  for (const s of [-1, 1]) {
-    eyes.add(new MB().lathe(sph(0.058, 0.082, 5), 7, { color: flat(DARK) }), M4.trs(s * 0.115, 0, 0));
-    eyes.add(new MB().lathe(sph(0.02, 0.024, 3), 5, { color: flat(WHITE) }), M4.trs(s * 0.115 + 0.018, 0.035, 0.045));
-  }
-  P.eyes = eyes;
-  const arm = new MB(); tube(arm, [[0, 0, 0], [0, -0.11, 0.01], [0, -0.22, 0]], 0.034, 5);
-  arm.lathe(sph(0.066, 0.066, 4), 6, { cy: -0.25, color: litc }); P.arm = arm;
-  const leg = new MB(); tube(leg, [[0, 0, 0], [0, -0.19, 0]], 0.036, 5);
-  leg.add(new MB().lathe(sph(0.08, 0.05, 4), 7, { color: litc }), M4.trs(0, -0.21, 0.035, 0, 0, 0, 1, 1, 1.45)); P.leg = leg;
-  // La Marcescente: hoja de roble lobulada, pivote en el peciolo, crece hacia +Y.
-  const bl = new MB(), N = 14, len = 1.0, halfW = (t) => 0.02 + 0.19 * Math.pow(Math.sin(PI * clamp(t * 0.96 + 0.02, 0, 1)), 0.7) * (0.66 + 0.34 * Math.abs(Math.cos(t * PI * 4.5)));
-  for (let k = 0; k <= N; k++) {
-    const t = k / N, y = 0.14 + t * len, w = halfW(t), z = 0.07 * Math.sin(PI * t), c = shade(0.45 + 0.4 * t);
-    bl.v(-w, y, z - w * 0.25, 0, 1 - t, 0, 0, 1, c); bl.v(0, y, z, 0.5, 1 - t, 0, 0, 1, shade(0.75)); bl.v(w, y, z - w * 0.25, 1, 1 - t, 0, 0, 1, c);
-    if (k) { const a = (k - 1) * 3; bl.quadI(a, a + 1, a + 4, a + 3); bl.quadI(a + 1, a + 2, a + 5, a + 4); }
-  }
-  tube(bl, [[0, -0.06, 0], [0, 0.16, 0.005]], 0.022, 4, { color: () => [0.3, 0.2, 0.12, 1] });
-  P.blade = bl;
-  // Estela del tajo: sector de anillo en el plano XZ, de -75° a +75° alrededor de +Z.
-  const arc = new MB(), AN = 12;
-  for (let k = 0; k <= AN; k++) {
-    const t = k / AN, a = lerp(-1.35, 1.35, t), s = Math.sin(a), c = Math.cos(a);
-    arc.v(s * 1.55, 0, c * 1.55, t, 0, 0, 1, 0, [1, 1, 1, 1]); arc.v(s * 0.55, 0, c * 0.55, t, 1, 0, 1, 0, [1, 1, 1, 1]);
-    if (k) { const b = (k - 1) * 2; arc.quadI(b, b + 2, b + 3, b + 1); }
-  }
-  P.arc = arc;
-  return P;
-}
-
-function weevilParts() {
-  const main = new MB(), dark = new MB();
-  main.add(ellipsoidZ(0.27, 0.25, 0.36, 6, 8, litc, 2), M4.trs(0, 0.34, -0.12));
-  main.add(ellipsoidZ(0.17, 0.16, 0.17, 5, 7, litc, 1), M4.trs(0, 0.33, 0.28));
-  tube(main, [[0, 0.33, 0.4], [0, 0.31, 0.58], [0, 0.22, 0.74], [0, 0.1, 0.82]], (t) => lerp(0.06, 0.028, t), 5);
-  for (const s of [-1, 1]) {
-    dark.add(new MB().lathe(sph(0.045, 0.045, 3), 5, { color: flat(DARK) }), M4.trs(s * 0.13, 0.4, 0.36));
-    tube(dark, [[s * 0.03, 0.27, 0.66], [s * 0.14, 0.34, 0.74], [s * 0.2, 0.3, 0.84]], 0.012, 3, { color: () => DARK });
-    for (const [z, dz] of [[0.22, 0.14], [0.0, 0.0], [-0.22, -0.16]]) tube(dark, [[s * 0.16, 0.26, z], [s * 0.4, 0.34, z + dz * 0.5], [s * 0.5, 0.0, z + dz]], 0.022, 3, { color: () => [0.12, 0.09, 0.08, 1] });
-  }
-  return { main, dark };
-}
-function waspParts() {
-  const main = new MB(), dark = new MB(), wing = new MB();
-  main.add(ellipsoidZ(0.16, 0.15, 0.3, 6, 7, litc, 1), M4.trs(0, 0, -0.2, 0, 0.25));
-  dark.add(ellipsoidZ(0.13, 0.13, 0.15, 4, 6, (x, y, z, t, a, nx, ny) => { const c = shade(0.5 + 0.4 * ny); return [c[0] * 0.3, c[1] * 0.3, c[2] * 0.32, 1]; }), M4.trs(0, 0.04, 0.12));
-  dark.add(new MB().lathe(sph(0.11, 0.11, 4), 6, { color: (x, y, z, t, a, nx, ny) => [0.75 + 0.2 * ny, 0.6 + 0.2 * ny, 0.1, 1] }), M4.trs(0, 0.06, 0.32));
-  tube(dark, [[0, -0.1, -0.46], [0, -0.18, -0.62]], (t) => lerp(0.03, 0.004, t), 4, { color: () => DARK });
-  for (const s of [-1, 1]) dark.add(new MB().lathe(sph(0.04, 0.05, 3), 5, { color: flat(DARK) }), M4.trs(s * 0.07, 0.1, 0.39));
-  const W = [1, 1, 1, 1];
-  wing.quad([[0, 0, 0.1], [0.62, 0.1, 0.0], [0.6, 0.1, -0.32], [0.05, 0, -0.14]], [[0, 0], [1, 0], [1, 1], [0, 1]], [W, W, W, W]);
-  return { main, dark, wing };
-}
-function gallParts() {
-  const main = new MB(), dark = new MB();
-  main.lathe(sph(0.42, 0.4, 6, 0.55), 9, { color: litc, uRep: 2 });
-  tube(dark, [[0, 0, 0], [0.04, 0.14, 0]], 0.07, 5, { color: () => [0.3, 0.22, 0.14, 1] });
-  dark.add(new MB().disc(0.13, 0, 8, { color: flat(DARK) }), M4.trs(0, 0.6, 0.405, 0, PI / 2, 0));
-  for (const s of [-1, 1]) {
-    dark.add(new MB().lathe(sph(0.05, 0.065, 3), 5, { color: flat([0.98, 0.9, 0.4, 1]) }), M4.trs(s * 0.16, 0.76, 0.33));
-    dark.add(new MB().lathe(sph(0.022, 0.03, 3), 4, { color: flat(DARK) }), M4.trs(s * 0.16, 0.76, 0.375));
-  }
-  return { main, dark };
-}
-function snailParts() {
-  const shell = new MB(), slug = new MB(), dark = new MB();
-  shell.add(new MB().lathe(sph(0.6, 0.6, 7), 10, { color: litc, uRep: 2, vRep: 2 }), M4.trs(0, 0.72, -0.2, 0, 0, PI / 2, 1, 0.62, 1));
-  slug.add(ellipsoidZ(0.3, 0.2, 0.85, 6, 8, litc, 1), M4.trs(0, 0.17, 0.1));
-  slug.add(ellipsoidZ(0.2, 0.26, 0.24, 5, 7, litc), M4.trs(0, 0.46, 0.78, 0, -0.5));
-  for (const s of [-1, 1]) {
-    tube(slug, [[s * 0.1, 0.6, 0.84], [s * 0.15, 0.86, 0.9], [s * 0.17, 1.02, 0.9]], 0.028, 4);
-    dark.add(new MB().lathe(sph(0.062, 0.062, 4), 6, { color: flat(DARK) }), M4.trs(s * 0.17, 1.06, 0.9));
-    dark.add(new MB().lathe(sph(0.02, 0.02, 3), 4, { color: flat(WHITE) }), M4.trs(s * 0.17 + 0.02, 1.09, 0.94));
-  }
-  return { shell, slug, dark };
-}
-function shroomParts(big = true) {
-  const cap = new MB(), stem = new MB(), dark = new MB(), k = big ? 1 : 0.4;
-  stem.lathe([[0.3 * k, 0], [0.24 * k, 0.5 * k], [0.2 * k, 1.05 * k], [0.52 * k, 1.12 * k]], 8, { color: litc, vRep: 1 });
-  cap.lathe([[0.001, 1.02 * k], [0.5 * k, 1.04 * k], [0.86 * k, 1.1 * k], [0.8 * k, 1.36 * k], [0.52 * k, 1.58 * k], [0.2 * k, 1.68 * k], [0.001, 1.7 * k]], 10, { color: (x, y, z, t, a, nx, ny) => shade(y < 1.1 * k ? 0.1 : 0.5 + 0.45 * ny), uRep: 2 });
-  if (big) for (const s of [-1, 1]) {
-    dark.add(new MB().lathe(sph(0.05, 0.075, 4), 6, { color: flat(DARK) }), M4.trs(s * 0.1, 0.74, 0.215));
-    dark.add(new MB().lathe(sph(0.018, 0.02, 3), 4, { color: flat(WHITE) }), M4.trs(s * 0.1 + 0.015, 0.78, 0.26));
-  }
-  return { cap, stem, dark };
-}
-function walnutParts() {
-  const half = (flip) => new MB().lathe([[0.001, 0], [0.26, 0.04], [0.46, 0.18], [0.52, 0.36], [0.5, 0.4]], 10, { color: litc, uRep: 2, squashZ: 0.8 });
-  const inside = new MB().disc(0.47, 0.39, 10, { color: flat(shade(0.35)), uvScale: 0.45 });
-  return { half: half(), inside: new MB().add(inside, M4.trs(0, 0, 0, 0, 0, 0, 1, 1, 0.8)) };
+// ---------------------------------------------------------------- piezas comunes y decorado
+function shroomParts() {
+  const cap = new MB(), stem = new MB();
+  stem.lathe([[0.3, 0], [0.24, 0.5], [0.2, 1.05], [0.52, 1.12]], 8, { color: litc, vRep: 1 });
+  cap.lathe([[0.001, 1.02], [0.5, 1.04], [0.86, 1.1], [0.8, 1.36], [0.52, 1.58], [0.2, 1.68], [0.001, 1.7]], 10, { color: (x, y, z, t, a, nx, ny) => shade(y < 1.1 ? 0.1 : 0.5 + 0.45 * ny), uRep: 2 });
+  return { cap, stem };
 }
 function dropParts() {
   const dew = new MB().lathe([[0.001, 0], [0.12, 0.03], [0.17, 0.13], [0.14, 0.24], [0.06, 0.36], [0.001, 0.44]], 7, { color: flat(GREY), cy: -0.2 });
   const heart = new MB().lathe([[0.001, 0], [0.16, 0.04], [0.23, 0.18], [0.19, 0.33], [0.08, 0.5], [0.001, 0.6]], 8, { color: flat(GREY), cy: -0.28 });
   return { dew, heart };
-}
-function samaraParts() {
-  const seed = new MB(), wing = new MB();
-  seed.add(new MB().lathe(sph(0.09, 0.07, 4), 6, { color: litc }), M4.trs(0, 0, 0));
-  const c0 = [0.62, 0.5, 0.3, 1], c1 = [0.78, 0.66, 0.4, 1];
-  for (const s of [-1, 1]) wing.quad([[s * 0.05, 0, 0.05], [s * 0.6, 0.05, 0.14], [s * 0.62, 0.05, -0.1], [s * 0.05, 0, -0.05]], [[0, 0], [1, 0], [1, 1], [0, 1]], [c0, c1, c1, c0]);
-  return { seed, wing };
 }
 function bellParts() {
   const stem = new MB(), bell = new MB();
@@ -181,45 +106,6 @@ function bellParts() {
   bell.lathe([[0.05, 0.02], [0.16, -0.06], [0.24, -0.26], [0.34, -0.42], [0.4, -0.44]], 8, { color: litc, uRep: 1 });
   bell.add(new MB().lathe(sph(0.06, 0.06, 3), 5, { color: flat([0.95, 0.85, 0.3, 1]) }), M4.trs(0, -0.4, 0));
   return { stem, bell };
-}
-function gateParts() {
-  const g = new MB();
-  for (let k = 0; k < 5; k++) {
-    const x = -0.8 + k * 0.4, ph = k * 1.9;
-    tube(g, [[x, -0.2, 0], [x + 0.08 * Math.sin(ph), 0.8, 0.08 * Math.cos(ph)], [x - 0.06 * Math.sin(ph), 1.7, -0.06 * Math.cos(ph)], [x + 0.05, 2.5, 0]], (t) => lerp(0.17, 0.11, t), 5, { vRep: 2 });
-  }
-  tube(g, [[-1.0, 2.2, 0.05], [0, 2.45, -0.05], [1.0, 2.2, 0.05]], 0.1, 5, { vRep: 2 });
-  tube(g, [[-1.0, 0.9, -0.05], [0, 0.7, 0.08], [1.0, 0.95, -0.05]], 0.09, 5, { vRep: 2 });
-  return { g };
-}
-function jayParts() {
-  const body = new MB(), dark = new MB(), wing = new MB(), tail = new MB(), pale = new MB();
-  // rosado por abajo, más pardo por el lomo
-  const pink = (x, y, z, t, a, nx, ny) => { const c = shade(0.5 + 0.42 * ny), k = ny > 0.15 ? 0.86 : 1.04; return [(c[0] + 0.07) * k, c[1] * k, (c[2] - 0.02) * k, 1]; };
-  const SL = [0.16, 0.15, 0.18, 1], WH = [0.97, 0.96, 0.93, 1];
-  body.add(ellipsoidZ(0.5, 0.52, 0.92, 7, 10, pink, 2), M4.trs(0, 1.12, -0.02, 0, -0.6));
-  body.add(new MB().lathe(sph(0.35, 0.34, 6), 10, { color: pink, uRep: 2 }), M4.trs(0, 1.8, 0.56));
-  pale.add(ellipsoidZ(0.22, 0.17, 0.16, 4, 7, () => WH), M4.trs(0, 1.6, 0.8));               // garganta blanca
-  pale.add(ellipsoidZ(0.25, 0.09, 0.3, 4, 7, (x, y, z, t, a) => (Math.sin(a * 7) > 0.2 ? [0.2, 0.19, 0.22, 1] : WH)), M4.trs(0, 2.07, 0.52, 0, -0.15)); // píleo listado
-  pale.add(ellipsoidZ(0.3, 0.24, 0.34, 4, 7, () => WH), M4.trs(0, 0.86, -0.62));               // obispillo blanco
-  tube(dark, [[0, 1.8, 0.84], [0, 1.76, 1.12], [0, 1.7, 1.36]], (t) => lerp(0.13, 0.012, t), 6, { color: (t, nx, ny) => [0.2 + 0.1 * ny, 0.2 + 0.1 * ny, 0.24 + 0.1 * ny, 1] }); // pico
-  for (const s of [-1, 1]) {
-    dark.add(new MB().lathe(sph(0.062, 0.068, 4), 7, { color: flat(DARK) }), M4.trs(s * 0.23, 1.88, 0.8));
-    dark.add(new MB().lathe(sph(0.02, 0.02, 3), 4, { color: flat(WHITE) }), M4.trs(s * 0.25, 1.91, 0.85));
-    dark.add(ellipsoidZ(0.05, 0.1, 0.15, 4, 6, () => SL), M4.trs(s * 0.25, 1.66, 0.8, 0, 0.5));  // bigotera
-    tube(dark, [[s * 0.17, 0.78, 0.12], [s * 0.18, 0.3, 0.16], [s * 0.18, 0.0, 0.2]], 0.036, 4, { color: () => [0.6, 0.45, 0.36, 1] });
-    for (const tz of [-0.14, 0, 0.14]) tube(dark, [[s * 0.18, 0.03, 0.18], [s * 0.18 + tz, 0.02, 0.5]], 0.022, 3, { color: () => [0.6, 0.45, 0.36, 1] });
-  }
-  // Ala: pivote en el hombro, se extiende hacia +X.
-  const NW = 6;
-  for (let k = 0; k <= NW; k++) {
-    const t = k / NW, x = t * 2.1, ch = lerp(0.72, 0.2, t * t), c = shade(0.55);
-    wing.v(x, 0.05 * Math.sin(t * PI), ch * 0.45, 0, t, 0, 1, 0, c); wing.v(x, 0, -ch, 1, t, 0, 1, 0, c);
-    if (k) { const b = (k - 1) * 2; wing.quadI(b, b + 2, b + 3, b + 1); }
-  }
-  const TN = 4;
-  for (let k = 0; k <= TN; k++) { const t = k / TN, z = -t * 1.5, w = lerp(0.2, 0.3, t), c = [0.1 + 0.05 * t, 0.1 + 0.05 * t, 0.13 + 0.05 * t, 1]; tail.v(-w, 0, z, 0, t, 0, 1, 0, c); tail.v(0, 0.04, z, 0.5, t, 0, 1, 0, c); tail.v(w, 0, z, 1, t, 0, 1, 0, c); if (k) { const a = (k - 1) * 3; tail.quadI(a, a + 1, a + 4, a + 3); tail.quadI(a + 1, a + 2, a + 5, a + 4); } }
-  return { body, dark, wing, tail, pale };
 }
 function sproutParts() {
   const stem = new MB(), leaf = new MB();
@@ -236,11 +122,10 @@ function sproutParts() {
 export function makeModels(r) {
   const build = (o) => { const out = {}; for (const k in o) out[k] = o[k].build(r); return out; };
   const G = {};
-  G.hero = build(heroParts()); G.weevil = build(weevilParts()); G.wasp = build(waspParts()); G.gall = build(gallParts());
-  G.snail = build(snailParts()); G.shroom = build(shroomParts(true)); G.walnut = build(walnutParts()); G.drop = build(dropParts());
-  G.samara = build(samaraParts()); G.bell = build(bellParts()); G.gate = build(gateParts()); G.jay = build(jayParts()); G.sprout = build(sproutParts());
-  G.burst = burstMesh().build(r); G.samara = build(samaraParts2());
-  Object.assign(G.hero, build(heroParts2())); G.weevil = build(weevilParts2()); G.wasp = build(waspParts2()); G.gall = build(gallParts2()); G.snail = build(snailParts2()); G.shroom = build(shroomParts2());
+  G.hero = build(heroParts2());
+  G.drop = build(dropParts());
+  G.samara = build(samaraParts2()); G.bell = build(bellParts()); G.sprout = build(sproutParts());
+  G.burst = burstMesh().build(r);
   G.ball = new MB().lathe(sph(1, 1, 5), 8, { color: litc }).build(r);
   G.husk = new MB().lathe([[0.001, 0], [0.07, 0.03], [0.2, 0.14], [0.3, 0.3], [0.335, 0.45], [0.32, 0.58], [0.27, 0.68], [0.001, 0.7]], 9, { color: (x, y, z, t, a, nx, ny) => { const c = shade(0.3 + 0.4 * ny); return [c[0] * 0.8, c[1] * 0.8, c[2] * 0.85, 1]; } })
     .add(new MB().disc(0.1, 0, 7, { color: flat(DARK) }), M4.trs(0.2, 0.38, 0.26, 0.6, PI / 2, 0)).build(r);
@@ -304,15 +189,9 @@ export const props = {
       color: (px, py) => shade(clamp(0.15 + py / H * 0.55, 0, 1)) });
     set('rings').disc(R * 0.97, y + H, 8, { cx: x, cz: z, phase: ph, color: (px, pz) => shade(0.62 - 0.2 * Math.hypot(px, pz) / R) });
   },
-  rock(set, x, y, z, rnd, R = 0.8) {
-    const sd = rnd() * 100, sy = 0.6 + rnd() * 0.35;
-    set('rock').lathe(sph(R, R * sy, 4, R * sy * 0.55), 6, { cx: x, cy: y, cz: z, phase: rnd() * TAU, uRep: 1, vRep: 0.6,
-      warp: (px, py, pz, t, a) => { const k = 0.82 + 0.36 * Math.abs(Math.sin(a * 2.3 + sd + py * 2)); return [px * k, py, pz * k]; },
-      color: (px, py, pz, t, a, nx, ny) => shade(clamp(0.25 + 0.5 * ny + py / (R * 2) * 0.3, 0.05, 1)) });
-  },
   shroom(set, x, y, z, rnd, k = 0.5) {
     const tilt = (rnd() - 0.5) * 0.4, ry = rnd() * TAU, m = M4.trs(x, y, z, ry, tilt, 0, k);
-    const p = shroomParts(true); set('shroomStem').add(p.stem, m); set('shroomCap').add(p.cap, m);
+    const p = shroomParts(); set('shroomStem').add(p.stem, m); set('shroomCap').add(p.cap, m);
   },
   fern(set, x, y, z, rnd, S = 1) {
     const mb = set('fern'), n = 6 + Math.floor(rnd() * 3), a0 = rnd() * TAU;
@@ -348,6 +227,209 @@ export const props = {
     props.rootArc(set, x - 2.1, y - 0.3, zf + 0.2, x + 2.1, y - 0.3, zf + 0.2, 3.9, 0.42, 'bark');
     for (let k = 0; k < 6; k++) { const a = 0.35 + k * 0.5 + rnd() * 0.2, c = Math.cos(a), s = Math.sin(a); props.rootArc(set, x + c * R, y + 1.5, z + s * R, x + c * (R + 4.5), y - 0.6, z + s * (R + 4.5), 0.6, 0.5, 'bark'); }
   },
+  // Tronco caído gigantesco y hueco: Cascabillo puede pasar rodando por su bóveda.
+  hollowLog(set, x, y, z, len = 7, rad = 2.6, dir = 0) {
+    const cd = Math.cos(dir), sd = Math.sin(dir), SL = 6, SA = 10, ri = rad * 0.74, ay = rad * 0.12, a0 = -0.24, a1 = PI + 0.24;
+    const P = (lx, ly, lz) => [x + lx * cd + lz * sd, y + ly, z - lx * sd + lz * cd];
+    const N = (nx, ny, nz) => [nx * cd + nz * sd, ny, -nx * sd + nz * cd];
+    if (set.tunnel) set = set.tunnel({x, y, z, cd, sd, len, rad});
+    const outer = set('bark'), inner = set('woodWall'), rim = set('woodTop'), moss = set('mossFloor');
+    const bOut = outer.count, bIn = inner.count, w = SA + 1, uRep = Math.max(2, Math.round(rad * 1.4));
+    const oRing = [[], []], iRing = [[], []];
+    for (let k = 0; k <= SL; k++) {
+      const t = k / SL, lz = (t - 0.5) * len, tap = 1 + 0.08 * Math.cos(t * PI) + 0.04 * Math.sin(t * TAU * 1.5), mouth = Math.abs(t - 0.5) * 2;
+      for (let s = 0; s <= SA; s++) {
+        const u = s / SA, ang = lerp(a0, a1, u), ca = Math.cos(ang), sa = Math.sin(ang);
+        const rib = 1 + 0.045 * Math.sin(ang * 7 + t * 5), ro = rad * tap * rib, rii = ri * tap;
+        const po = P(ca * ro, ay + sa * ro, lz), pi = P(ca * rii, ay + sa * rii, lz), no = N(ca, sa, 0), ni = N(-ca, -sa, 0);
+        const co = shade(clamp(0.18 + 0.65 * Math.max(0, sa), 0.1, 0.85)); if (sa > 0.35) co[1] += 0.06 * (sa - 0.35);
+        outer.v(po[0], po[1], po[2], u * uRep, t * len / 3, no[0], no[1], no[2], co);
+        inner.v(pi[0], pi[1], pi[2], u * 3, t * len / 2.6, ni[0], ni[1], ni[2], shade(0.12 + 0.34 * mouth * mouth + 0.12 * Math.max(0, sa)));
+        if (k === 0) { oRing[0].push([po, sa]); iRing[0].push(pi); }
+        if (k === SL) { oRing[1].push([po, sa]); iRing[1].push(pi); }
+      }
+    }
+    for (let k = 0; k < SL; k++) for (let s = 0; s < SA; s++) {
+      const a = bOut + k * w + s, b = bIn + k * w + s;
+      outer.quadI(a, a + 1, a + w + 1, a + w); inner.quadI(b, b + w, b + w + 1, b + 1);
+    }
+    for (let e = 0; e < 2; e++) for (let s = 0; s < SA; s++) {
+      const c0 = shade(0.42 + 0.3 * Math.max(0, oRing[e][s][1])), c1 = shade(0.42 + 0.3 * Math.max(0, oRing[e][s + 1][1]));
+      rim.quad([oRing[e][s][0], oRing[e][s + 1][0], iRing[e][s + 1], iRing[e][s]], [[s / SA * 2, 0], [(s + 1) / SA * 2, 0], [(s + 1) / SA * 2, 0.4], [s / SA * 2, 0.4]], [c0, c1, shade(0.24), shade(0.24)], N(0, 0, e ? 1 : -1));
+    }
+    // Manto de musgo tendido sobre el lomo del tronco.
+    const SM = 6, bM = moss.count, wm = SM + 1;
+    for (let k = 0; k <= SL; k++) {
+      const t = k / SL, lz = (t - 0.5) * len * 0.94, tap = 1 + 0.08 * Math.cos(t * PI) + 0.04 * Math.sin(t * TAU * 1.5);
+      const swayE = 0.12 * Math.sin(t * PI * 3 + x + z);
+      for (let s = 0; s <= SM; s++) {
+        const u = s / SM, ang = lerp(PI * 0.22 + swayE, PI * 0.78 + swayE, u), ca = Math.cos(ang), sa = Math.sin(ang);
+        const rib = 1 + 0.045 * Math.sin(ang * 7 + t * 5), rm = rad * tap * rib + 0.065 * Math.sin(u * PI);
+        const pm = P(ca * rm, ay + sa * rm, lz), nm = N(ca, sa, 0);
+        moss.v(pm[0], pm[1], pm[2], u * 1.6, t * len / 2.8, nm[0], nm[1], nm[2], shade(0.45 + 0.36 * sa, clamp(0.35 + 0.55 * Math.sin(u * PI) + 0.18 * Math.sin(t * 9), 0, 1)));
+      }
+    }
+    for (let k = 0; k < SL; k++) for (let s = 0; s < SM; s++) { const a = bM + k * wm + s; moss.quadI(a, a + 1, a + wm + 1, a + wm); }
+    // Raíces exteriores que lo anclan al suelo sin estorbar el paso.
+    for (const side of [-1, 1]) for (const zf of [-0.32, 0.32]) {
+      const lz = zf * len;
+      tube(set('root'), [P(side * rad * 0.92, 0.85, lz), P(side * (rad + 0.45), 0.32, lz + side * 0.35), P(side * (rad + 0.95), -0.3, lz + side * 0.65)], (t) => lerp(0.28, 0.11, t), 5, { uRep: 2, vRep: 2, color: (t, nx, ny) => shade(0.26 + 0.4 * ny) });
+    }
+  },
+  // Helecho arborescente monumental: techo parcial de frondas a 6–9 m en El Helechal.
+  giantFern(set, x, y, z, rnd, S = 3.2) {
+    const hT = (1.65 + rnd() * 0.55) * S, la = rnd() * TAU, ld = (0.28 + rnd() * 0.24) * S, lc = Math.cos(la), ls = Math.sin(la);
+    const tPts = [];
+    for (let k = 0; k <= 4; k++) { const t = k / 4; tPts.push([x + lc * ld * t * t, y - 0.5 + (hT + 0.5) * t, z + ls * ld * t * t]); }
+    tube(set('bark'), tPts, (t) => S * lerp(0.21, 0.085, t) * (1 + 0.14 * Math.pow(1 - t, 3)), 7, { uRep: 3, vRep: 3,
+      color: (t, nx, ny) => { const c = shade(clamp(0.16 + t * 0.44 + ny * 0.14, 0.08, 0.72)); if (t < 0.35) c[1] += 0.07 * (1 - t / 0.35); return c; } });
+    const [tx, ty, tz] = tPts[4], mb = set('fern'), n = 7 + Math.floor(rnd() * 3), a0 = rnd() * TAU;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (k / n) * TAU + (rnd() - 0.5) * 0.3, c = Math.cos(a), s = Math.sin(a);
+      const L = (1.45 + rnd() * 0.55) * S, rise = (0.52 + rnd() * 0.32) * S, drop = (0.48 + rnd() * 0.24) * S, hw = (0.34 + rnd() * 0.1) * S;
+      const sx = -s * hw, sz = c * hw, seg = 5, C = [];
+      for (let q = 0; q <= seg; q++) { const t = q / seg; C.push([tx + c * L * t, ty + rise * Math.sin(t * PI * 0.86) - drop * t * t, tz + s * L * t]); }
+      tube(set('root'), C, (t) => lerp(0.032 * S, 0.008 * S, t), 4, { color: () => [0.28, 0.42, 0.2, 1] });
+      for (let q = 0; q < seg; q++) {
+        const t0 = q / seg, t1 = (q + 1) / seg, A = C[q], B = C[q + 1];
+        const l0 = 0.07 * S * Math.sin(t0 * PI), l1 = 0.07 * S * Math.sin(t1 * PI);
+        const c0 = shade(0.26 + 0.56 * t0, t0 * 0.85), c1 = shade(0.26 + 0.56 * t1, t1 * 0.85);
+        const A0 = [A[0], A[1] + l0, A[2]], B0 = [B[0], B[1] + l1, B[2]];
+        const AL = [A[0] - sx, A[1] - l0, A[2] - sz], AR = [A[0] + sx, A[1] - l0, A[2] + sz];
+        const BL = [B[0] - sx, B[1] - l1, B[2] - sz], BR = [B[0] + sx, B[1] - l1, B[2] + sz];
+        mb.quad([AL, A0, B0, BL], [[0, 1 - t0], [0.5, 1 - t0], [0.5, 1 - t1], [0, 1 - t1]], [c0, c0, c1, c1]);
+        mb.quad([A0, AR, BR, B0], [[0.5, 1 - t0], [1, 1 - t0], [1, 1 - t1], [0.5, 1 - t1]], [c0, c0, c1, c1]);
+      }
+    }
+    props.fern(set, x, y, z, rnd, S * 0.36);
+  },
+  // Sauce llorón: tronco nudoso, copa verde-dorada y cortinas colgantes en cascada.
+  willow(set, x, y, z, rnd, S = 1.0) {
+    const H = 6.8 * S, R = 0.78 * S, la = rnd() * TAU, ld = 0.85 * S, lc = Math.cos(la), ls = Math.sin(la);
+    const tPts = [];
+    for (let k = 0; k <= 5; k++) { const t = k / 5; tPts.push([x + lc * ld * Math.sin(t * PI * 0.65) + Math.sin(t * 5) * 0.16 * S, y - 0.5 * S + (H + 0.5 * S) * t, z + ls * ld * Math.sin(t * PI * 0.65) + Math.cos(t * 4) * 0.14 * S]); }
+    tube(set('bark'), tPts, (t) => R * (lerp(1.38, 0.46, t) + 0.13 * Math.sin(t * PI * 4)), 8, { uRep: 4, vRep: 3,
+      color: (t, nx, ny) => { const c = shade(clamp(0.18 + t * 0.46 + 0.15 * ny, 0.1, 0.72)); if (t < 0.3) c[1] += 0.09 * (1 - t / 0.3); return c; } });
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * TAU + rnd() * 0.5, c = Math.cos(a), s = Math.sin(a), rl = (2.0 + rnd() * 1.1) * S;
+      tube(set('root'), [[x + c * R * 0.8, y + 0.9 * S, z + s * R * 0.8], [x + c * rl * 0.6, y + 0.45 * S, z + s * rl * 0.6], [x + c * rl, y - 0.45 * S, z + s * rl]], (t) => lerp(0.32 * S, 0.11 * S, t), 5, { uRep: 2, vRep: 2, color: (t, nx, ny) => shade(0.28 + 0.4 * ny) });
+    }
+    const [tx, ty, tz] = tPts[5];
+    leafClump(set, tx, ty + 1.8 * S, tz, 3.0 * S, rnd, 'olive');
+    leafClump(set, tx + 0.85 * S, ty + 2.5 * S, tz - 0.6 * S, 2.2 * S, rnd, 'gold');
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU + rnd() * 0.4, c = Math.cos(a), s = Math.sin(a), d = (3.0 + rnd() * 1.4) * S, by = ty + (0.6 + rnd() * 1.2) * S;
+      const bx = tx + c * d, bz = tz + s * d;
+      tube(set('bark'), [[tx + c * 0.3 * S, ty - 1.1 * S, tz + s * 0.3 * S], [tx + c * d * 0.55, ty + 0.5 * S, tz + s * d * 0.55], [bx, by - 0.3 * S, bz]], (t) => lerp(0.34 * S, 0.11 * S, t), 5, { uRep: 2, vRep: 3 });
+      leafClump(set, bx, by + 0.5 * S, bz, (1.8 + rnd() * 0.55) * S, rnd, k % 3 === 0 ? 'gold' : k % 3 === 1 ? 'olive' : 'green');
+    }
+    // Cortinas colgantes de ramitas y hojas en cascada alrededor de la copa.
+    const dr = set('fern'), cTop = [0.38, 0.46, 0.3, 0.05], cMid = [0.56, 0.6, 0.34, 0.55], cTip = [0.74, 0.7, 0.34, 1];
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * TAU + (rnd() - 0.5) * 0.25, c = Math.cos(a), s = Math.sin(a), rr = (2.2 + rnd() * 2.1) * S;
+      const cx = tx + c * rr, cz = tz + s * rr, yTop = ty - (0.3 + rnd() * 1.1) * S, dLen = (2.8 + rnd() * 1.8) * S, w = (0.36 + rnd() * 0.16) * S;
+      for (const rot of [a, a + PI * 0.48]) {
+        const rx = -Math.sin(rot) * w, rz = Math.cos(rot) * w;
+        const pts = [0, 0.5, 1].map((t) => [cx + c * (0.28 * S * t * t), yTop - dLen * t, cz + s * (0.28 * S * t * t)]);
+        const cols = [cTop, cMid, cTip];
+        for (let q = 0; q < 2; q++) {
+          const A = pts[q], B = pts[q + 1], v0 = 1 - q * 0.5, v1 = 1 - (q + 1) * 0.5;
+          dr.quad([[A[0] - rx, A[1], A[2] - rz], [A[0] + rx, A[1], A[2] + rz], [B[0] + rx, B[1], B[2] + rz], [B[0] - rx, B[1], B[2] - rz]], [[0, v0], [1, v0], [1, v1], [0, v1]], [cols[q], cols[q], cols[q + 1], cols[q + 1]]);
+        }
+      }
+    }
+  },
+  // Arco orgánico de raíces y tronco retorcido para enmarcar entradas de zonas.
+  gateArch(set, x, y, z, dir = 0, w = 4.6, h = 4.4) {
+    const cd = Math.cos(dir), sd = Math.sin(dir), hw = w * 0.54, ph = x * 0.37 + z * 0.23;
+    const P = (lx, ly, lz) => [x + lx * cd + lz * sd, y + ly, z - lx * sd + lz * cd];
+    const main = [], vine = [];
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10, ang = lerp(-0.14, PI + 0.14, t), s = Math.sin(ang);
+      main.push(P(-Math.cos(ang) * hw + Math.sin(t * PI * 3 + ph) * 0.14 * s, s * h - (k === 0 || k === 10 ? 0.35 : 0), Math.sin(t * PI * 2 + ph) * 0.22));
+    }
+    set.archways?.push([main[3],main[7]]);
+    tube(set('bark'), main, (t) => lerp(0.46, 0.28, Math.sin(t * PI)), 7, { uRep: 2, vRep: 5,
+      color: (t, nx, ny) => { const c = shade(clamp(0.2 + 0.45 * Math.sin(t * PI) + 0.2 * ny, 0.1, 0.8)); if (Math.sin(t * PI) < 0.3) c[1] += 0.08; return c; } });
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12, ang = lerp(-0.16, PI + 0.16, t), s = Math.sin(t * PI), sp = t * PI * 3.5 + ph;
+      vine.push(P(-Math.cos(ang) * (hw + 0.18 * (1 - s)) + Math.cos(sp) * 0.26 * s, Math.sin(ang) * (h + 0.18) + Math.sin(sp) * 0.16 * s - (k === 0 || k === 12 ? 0.35 : 0), Math.sin(sp) * 0.28));
+    }
+    tube(set('root'), vine, (t) => lerp(0.22, 0.12, Math.sin(t * PI)), 5, { uRep: 2, vRep: 6, color: (t, nx, ny) => shade(0.32 + 0.42 * ny) });
+    for (const side of [-1, 1]) for (const zf of [-0.55, 0.55]) {
+      tube(set('root'), [P(side * hw, 0.9, zf * 0.3), P(side * (hw + 0.65), 0.35, zf * 0.8), P(side * (hw + 1.3), -0.35, zf * 1.25)], (t) => lerp(0.26, 0.1, t), 5, { uRep: 2, vRep: 2, color: (t, nx, ny) => shade(0.28 + 0.4 * ny) });
+    }
+    const lf = set('leaves'), lo = shade(0.34, 0.7), hi = shade(0.82, 1);
+    for (const [lx, ly, sc] of [[-hw * 0.48, h * 0.92, 0.95], [0, h + 0.18, 1.15], [hw * 0.48, h * 0.92, 0.9]]) {
+      for (const rot of [0, PI * 0.45]) {
+        const cr = Math.cos(rot) * sc, sr = Math.sin(rot) * sc;
+        lf.quad([P(lx - cr, ly - sc * 0.45, -sr), P(lx + cr, ly - sc * 0.45, sr), P(lx + cr, ly + sc * 0.75, sr), P(lx - cr, ly + sc * 0.75, -sr)], [[0, 1], [1, 1], [1, 0], [0, 0]], [lo, lo, hi, hi]);
+      }
+    }
+  },
+  // Grupito de 2–3 setas bioluminiscentes con tallo curvo y sombrero aguamarina.
+  glowShroom(set, x, y, z, rnd, k = 0.6) {
+    const c=[0.06,0.96,0.91,0.34], r=k*3.1, h=y+0.055;
+    set('glowAdd').quad([[x-r,h,z-r],[x+r,h,z-r],[x+r,h,z+r],[x-r,h,z+r]],
+      [[0,0],[1,0],[1,1],[0,1]],[c,c,c,c]);
+    const CAP = [[0.001, -0.05], [0.42, -0.02], [0.76, 0.04], [0.82, 0.16], [0.62, 0.36], [0.3, 0.48], [0.001, 0.52]];
+    const capCol = (px, py, pz, t, a, nx, ny) => (py < 0.02 ? [0.58, 0.94, 0.88, 1] : [0.54 + 0.18 * ny, 0.66 + 0.22 * ny, 0.64 + 0.2 * ny, 1]);
+    const capMb = new MB().lathe(CAP, 9, { uRep: 2, color: capCol });
+    const n = rnd() < 0.3 ? 2 : 3, a0 = rnd() * TAU;
+    for (let q = 0; q < n; q++) {
+      const sc = q === 0 ? k : q === 1 ? k * (0.62 + rnd() * 0.16) : k * (0.38 + rnd() * 0.16);
+      const a = a0 + q * 2.15 + (rnd() - 0.5) * 0.4, ca = Math.cos(a), sa = Math.sin(a);
+      const off = q === 0 ? 0 : (0.32 + rnd() * 0.26) * k, ox = x + ca * off, oz = z + sa * off;
+      const h = (1.35 + rnd() * 0.35) * sc, ln = (0.18 + rnd() * 0.22) * sc;
+      const pts = [[ox, y - 0.05, oz], [ox + ca * ln * 0.35, y + h * 0.45, oz + sa * ln * 0.35], [ox + ca * ln * 0.85, y + h * 0.82, oz + sa * ln * 0.85], [ox + ca * ln, y + h, oz + sa * ln]];
+      tube(set('shroomStem'), pts, (t) => sc * lerp(0.14, 0.075, t * 0.85), 6, { uRep: 1, vRep: 1,
+        color: (t, nx, ny) => { const b = shade(0.28 + 0.38 * t + 0.12 * ny); return [b[0] * (1 - t * 0.15), clamp(b[1] + 0.22 * t, 0, 1), clamp(b[2] + 0.2 * t, 0, 1), 1]; } });
+      const tip = pts[3], tilt = Math.atan2(ln * 0.6, h);
+      set('biolum').add(capMb, M4.trs(tip[0], tip[1], tip[2], Math.atan2(ca, sa), tilt, 0, sc));
+    }
+  },
+  // Pasarela rústica de rama y corteza con bordes nudosos y ramitas laterales.
+  branchBridge(set, x0, y0, z0, x1, y1, z1, w = 1.8) {
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, fx = dx / L, fz = dz / L, rx = fz, rz = -fx;
+    const N = Math.max(4, Math.round(L / 1.5)), ph = x0 * 0.3 + z0 * 0.2;
+    const deck = set('woodFloor'), bark = set('bark'), bDeck = deck.count, bBark = bark.count;
+    const railL = [], railR = [];
+    for (let k = 0; k <= N; k++) {
+      const t = k / N, arch = 0.06 * Math.sin(t * PI), hw = w * 0.5 * (1 + 0.05 * Math.sin(t * 7 + ph));
+      const cx = lerp(x0, x1, t), cy = lerp(y0, y1, t) + 0.05 + arch, cz = lerp(z0, z1, t), v = t * L / 2.6;
+      const cE = shade(0.42, 0.12), cC = shade(0.64, 0.18);
+      deck.v(cx - rx * hw, cy, cz - rz * hw, 0, v, 0, 1, 0, cE);
+      deck.v(cx, cy + 0.02, cz, 0.5, v, 0, 1, 0, cC);
+      deck.v(cx + rx * hw, cy, cz + rz * hw, 1, v, 0, 1, 0, cE);
+      // Panza de corteza redondeada bajo el tablero.
+      const prof = [[-hw, 0, -0.8, 0.2, 0.44], [-hw * 0.82, -0.28, -0.6, -0.7, 0.24], [0, -0.52, 0, -1, 0.14], [hw * 0.82, -0.28, 0.6, -0.7, 0.24], [hw, 0, 0.8, 0.2, 0.44]];
+      for (let s = 0; s < prof.length; s++) {
+        const [ox, oy, nx, ny, sh] = prof[s];
+        bark.v(cx + rx * ox, cy + oy, cz + rz * ox, s / 2, v, rx * nx, ny, rz * nx, shade(sh));
+      }
+      const wv = 0.05 * Math.sin(t * 11 + ph);
+      railL.push([cx - rx * (hw + 0.07), cy + 0.14 + wv, cz - rz * (hw + 0.07)]);
+      railR.push([cx + rx * (hw + 0.07), cy + 0.14 - wv, cz + rz * (hw + 0.07)]);
+    }
+    for (let k = 0; k < N; k++) {
+      const a = bDeck + k * 3, b = bBark + k * 5;
+      deck.quadI(a, a + 1, a + 4, a + 3); deck.quadI(a + 1, a + 2, a + 5, a + 4);
+      for (let s = 0; s < 4; s++) bark.quadI(b + s, b + s + 1, b + s + 6, b + s + 5);
+    }
+    tube(bark, railL, (t) => 0.11 + 0.025 * Math.sin(t * PI * 5), 5, { uRep: 1, vRep: L / 2.2, color: (t, nx, ny) => shade(0.32 + 0.4 * ny) });
+    tube(bark, railR, (t) => 0.11 + 0.025 * Math.cos(t * PI * 5), 5, { uRep: 1, vRep: L / 2.2, color: (t, nx, ny) => shade(0.32 + 0.4 * ny) });
+    // Ramitas saliendo por los costados con brotes de hojas.
+    const lf = set('leaves'), lo = shade(0.36, 0.6), hi = shade(0.8, 1), twigs = Math.max(2, Math.floor(L / 2.4));
+    for (let k = 0; k < twigs; k++) {
+      const t = (k + 0.5) / twigs, sd = k % 2 ? 1 : -1, hw = w * 0.52;
+      const cx = lerp(x0, x1, t) + rx * sd * hw, cy = lerp(y0, y1, t) + 0.06, cz = lerp(z0, z1, t) + rz * sd * hw;
+      const tx = cx + rx * sd * 0.65 + fx * 0.35, ty = cy + 0.28 + 0.12 * Math.sin(k * 2.7), tz = cz + rz * sd * 0.65 + fz * 0.35;
+      tube(set('root'), [[cx, cy, cz], [lerp(cx, tx, 0.55), cy + 0.12, lerp(cz, tz, 0.55)], [tx, ty, tz]], (u) => lerp(0.065, 0.022, u), 4, { color: () => [0.38, 0.28, 0.16, 1] });
+      const sc = 0.38;
+      lf.quad([[tx - sc, ty - sc * 0.3, tz], [tx + sc, ty - sc * 0.3, tz], [tx + sc, ty + sc * 0.7, tz], [tx - sc, ty + sc * 0.7, tz]], [[0, 1], [1, 1], [1, 0], [0, 0]], [lo, lo, hi, hi]);
+      lf.quad([[tx, ty - sc * 0.3, tz - sc], [tx, ty - sc * 0.3, tz + sc], [tx, ty + sc * 0.7, tz + sc], [tx, ty + sc * 0.7, tz - sc]], [[0, 1], [1, 1], [1, 0], [0, 0]], [lo, lo, hi, hi]);
+    }
+  },
 };
 // Copa con volumen: una masa opaca y abollada (oscura por debajo, clara por arriba) con un fleco
 // de hojas recortadas alrededor que le rompe la silueta.
@@ -363,12 +445,4 @@ function leafClump(set, x, y, z, S, rnd, kind = 'green') {
     const cx = x + c * rr, cz = z + sn * rr, tx = -sn * w, tz = c * w, lo = shade(0.3, 1), hi = shade(0.82, 1);
     F.quad([[cx - tx + c * out, cy - h, cz - tz + sn * out], [cx + tx + c * out, cy - h, cz + tz + sn * out], [cx + tx - c * out * 0.4, cy + h * 0.6, cz + tz - sn * out * 0.4], [cx - tx - c * out * 0.4, cy + h * 0.6, cz - tz - sn * out * 0.4]], [[0, 1.6], [1.6, 1.6], [1.6, 0], [0, 0]], [lo, lo, hi, hi]);
   }
-}
-function leafBlob(mb, x, y, z, S, rnd) {
-  for (let k = 0; k < 3; k++) {
-    const a = rnd() * PI, c = Math.cos(a) * S, s = Math.sin(a) * S, tilt = (rnd() - 0.5) * S * 0.8;
-    const lo = shade(0.25, 0.6), hi = shade(0.85, 1);
-    mb.quad([[x - c, y - S * 0.7 + tilt, z - s], [x + c, y - S * 0.7 - tilt, z + s], [x + c, y + S * 0.7 - tilt, z + s], [x - c, y + S * 0.7 + tilt, z - s]], [[0, 2], [2, 2], [2, 0], [0, 0]], [lo, lo, hi, hi]);
-  }
-  mb.quad([[x - S, y, z - S], [x + S, y, z - S], [x + S, y, z + S], [x - S, y, z + S]], [[0, 0], [2, 0], [2, 2], [0, 2]], [shade(0.3, 0.5), shade(0.3, 0.5), shade(0.3, 0.5), shade(0.3, 0.5)], [0, 1, 0]);
 }

@@ -1,76 +1,139 @@
-// Lo que se recoge. Cada cosa con su silueta: la savia es una gota gorda con su cáliz verde, el ámbar una
-// lágrima tallada arrancada con su trozo de corteza, el piñón una almendra dorada con capucha, el rocío una cuenta.
-// Las mismas piezas sirven en el mundo y en la interfaz: `draw` decide por dónde se pintan.
-import { M4, TAU } from '../engine/math.js';
-import { MB } from '../engine/mesh.js';
-import { sph, tube } from './models.js';
-
-const PI = Math.PI, K = {}, kit = (g, key, fn) => K[key] || (K[key] = fn().build(g.r));
-const env = (lo, hi) => (x, y, z, t) => { const k = lo + (hi - lo) * t; return [k, k, k, 1]; };            // para materiales de reflejo: 0.5 es neutro
-const lit = (c, k = 0.4) => (x, y, z, t, a, nx, ny) => { const s = 0.7 + k * (Number.isFinite(ny) ? ny : 0.2); return [c[0] * s, c[1] * s, c[2] * s, 1]; };
-const WHITE = () => [1, 1, 1, 1];
-const blob = (r, h = r) => new MB().lathe(sph(r, h, 4), 6, { color: WHITE });
-
-// ---- Gota de Savia
-const sapBody = () => new MB().lathe([[0.001, 0], [0.13, 0.015], [0.215, 0.09], [0.25, 0.21], [0.225, 0.34], [0.15, 0.47], [0.07, 0.58], [0.03, 0.64]], 10, { color: env(0.34, 0.62), cy: -0.3 });
-const sapLow = () => new MB().lathe([[0.001, 0], [0.13, 0.015], [0.215, 0.09], [0.25, 0.21], [0.247, 0.26], [0.001, 0.26]], 10, { color: env(0.36, 0.6), cy: -0.3 });
-const sapHigh = () => new MB().lathe([[0.247, 0.26], [0.225, 0.34], [0.15, 0.47], [0.07, 0.58], [0.03, 0.64]], 10, { color: lit([0.5, 0.3, 0.2], 0.5), cy: -0.3 });
-const sapCap = () => {
-  const mb = new MB(), G1 = [0.36, 0.62, 0.2], G2 = [0.52, 0.78, 0.26];
-  mb.add(new MB().lathe([[0.1, 0.27], [0.075, 0.31], [0.04, 0.36], [0.001, 0.38]], 7, { color: lit(G1) }));
-  for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + 0.4; mb.add(new MB().lathe(sph(0.1, 0.022, 3), 6, { color: lit(G2), squashZ: 0.5 }), M4.mul(M4.trs(0, 0.33, 0, a), M4.trs(0.1, -0.015, 0, 0, 0, -0.75))); }
-  tube(mb, [[0, 0.36, 0], [0.01, 0.45, 0], [0.06, 0.52, 0.01], [0.12, 0.51, 0.02]], 0.02, 4, { color: () => [0.34, 0.24, 0.12, 1] });
-  mb.add(new MB().lathe(sph(0.075, 0.018, 3), 6, { color: lit(G2), squashZ: 0.55 }), M4.trs(0.17, 0.5, 0.02, 0, 0, -0.3));
-  return mb;
-};
-const shine = (x, y, z, r) => () => { const mb = new MB(); for (let k = 0; k < 3; k++) { const R = M4.trs(0, 0, 0, k * TAU / 3); mb.add(blob(r, r * 1.5), M4.mul(R, M4.trs(x, y, z, 0, 0, -0.5))); mb.add(blob(r * 0.42), M4.mul(R, M4.trs(x - r * 1.1, y - r * 2.6, z + r * 0.3))); } return mb; };   // tres brillos: siempre hay uno de cara
-export function sap(g, M, o = {}, draw = (a, b, c, d) => g.r.draw(a, b, c, d)) {
-  const m = g.mats, fill = o.fill ?? 1, red = o.tint || [1.55, 0.62, 0.3, 1];
-  if (fill >= 1) { draw(kit(g, 'sapBody', sapBody), m.gold, M, { tint: red }); draw(kit(g, 'sapShine', shine(0.13, 0.06, 0.2, 0.05)), m.plain, M); }
-  else {   // vacía: cáscara oscura; a medias: un culo de savia dentro
-    if (fill > 0) { draw(kit(g, 'sapLow', sapLow), m.gold, M, { tint: red }); draw(kit(g, 'sapHigh', sapHigh), m.plain, M, { tint: [0.62, 0.42, 0.32, 1] }); }
-    else draw(kit(g, 'sapBody', sapBody), m.plainLit, M, { tint: [0.4, 0.22, 0.14, 1] });
+// Una silueta y un material por recurso. La misma pieza se usa en el campo,
+// en las manos de Cascabillo, en el tenderete y en el cuaderno.
+import { TAU, clamp, lerp } from '../engine/math.js';
+import { Carving, cache, line, rgb, T, mul, pair, brass, sun, ivory, snow, soil, mint } from './goldsmith.js';
+const {PI,sin,cos,abs}=Math;
+const world=g=>(mesh,mat,M,opt)=>g.r.draw(mesh,mat,M,opt);
+const paint=(a,b,f,k=1)=>rgb(a).map((v,i)=>i===3?1:k*lerp(v,rgb(b)[i],clamp(f,0,1)));
+const jam=0x990c39;
+function berry(fill){
+  // Dos lóbulos, punta de corazón y una línea horizontal de savia para media vida.
+  const b=new Carving(),n=28;
+  for(let i=0;i<=14;i++){
+    const u=i*PI/14,k=sin(u);
+    for(let j=0;j<=n;j++){
+      const a=TAU*j/n,x=.281*k*sin(a)**3;
+      const y=.019+.0178*k*(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a));
+      const z=.181*cos(u),empty=fill===0||(fill===.5&&y>.002);
+      const color=empty?paint(0x281a30,0x704032,.6+y):paint(jam,0xff4630,.79+y*1.52-x*.59,1.046-.31*k**6);
+      b.v(x,y,z,i/14,j/n,sin(a)*k,cos(a)*k,cos(u),color);
+      if(i&&j){const q=i*(n+1)+j;b.quadI(q-n-2,q-n-1,q,q-1);}
+    }
   }
-  draw(kit(g, 'sapCap', sapCap), m.plain, M, fill > 0 ? null : { tint: [0.55, 0.55, 0.5, 1] });
+  for(const s of pair){
+    const f=T(0,0,0,s===1?0:PI),a=new Carving();
+    if(fill===1){
+      a.bead(snow,-.125,.139,.149,.061,.031,.018,0,0,.55)
+       .bead(0xffc4a4,-.203,.082,.113,.017)
+       .star(ivory,.131,.035,.157,.045)
+       .wire(0xffac57,.012,[[.048,-.163,.101],[.114,-.106,.13],[.177,-.058,.132]],.005);
+    }else if(fill>0)a.wire(0xffb051,.014,line(12,t=>[(t-.5)*.479,-.007,.181*Math.sqrt(1-(t-.5)**2*3.1)]),.012);
+    b.add(a,f);
+  }
+  return b;
 }
-
-// ---- Lágrima de Ámbar
-const amberBody = () => {   // tallada: seis caras, con las aristas más claras
-  const mb = new MB().lathe([[0.001, -0.46], [0.13, -0.33], [0.27, -0.06], [0.25, 0.12], [0.13, 0.36], [0.05, 0.46]], 6, { color: (x, y, z, t, a) => { const e = Math.abs(((a / (TAU / 6)) % 1 + 1) % 1 - 0.5) * 2, k = 0.5 - 0.2 * t + 0.16 * e; return [k, k * (0.92 - 0.1 * t), k * 0.8, 1]; } });
-  return mb;
-};
-const amberChip = () => {
-  const mb = new MB(), B = [0.4, 0.27, 0.15];
-  mb.add(new MB().lathe([[0.001, 0.4], [0.065, 0.4], [0.105, 0.44], [0.095, 0.5], [0.04, 0.54], [0.001, 0.54]], 5, { color: (x, y, z, t, a, nx, ny) => { const s = 0.7 + 0.4 * (ny || 0) + Math.sin(a * 5) * 0.1; return [B[0] * s, B[1] * s, B[2] * s, 1]; }, squashZ: 0.8 }), M4.trs(0, 0, 0, 0.4, 0, 0.12));
-  tube(mb, [[0.01, 0.52, 0], [0.0, 0.6, 0.02], [-0.05, 0.64, 0.02]], 0.018, 4, { color: () => [0.32, 0.22, 0.12, 1] });
-  return mb;
-};
-const amberDrips = () => { const mb = new MB(), c = () => [0.62, 0.62, 0.62, 1]; mb.add(new MB().lathe(sph(0.05, 0.07, 3), 6, { color: c }), M4.trs(0.1, 0.38, 0.06)); mb.add(new MB().lathe(sph(0.035, 0.05, 3), 5, { color: c }), M4.trs(-0.09, 0.4, -0.05)); return mb; };
-const bead = () => new MB().lathe(sph(0.05, 0.05, 4), 6, { color: () => [0.6, 0.6, 0.6, 1] });
-export function amber(g, M, o = {}, draw = (a, b, c, d) => g.r.draw(a, b, c, d)) {
-  const m = g.mats, T = g.time, gold = o.tint || [1.3, 0.86, 0.22, 1];
-  draw(kit(g, 'amberBody', amberBody), m.gold, M, { tint: gold }); draw(kit(g, 'amberDrips', amberDrips), m.gold, M, { tint: gold });
-  draw(kit(g, 'amberChip', amberChip), m.plain, M); draw(kit(g, 'amberShine', shine(0.12, 0.02, 0.22, 0.042)), m.plain, M);
-  if (!o.still) for (let k = 0; k < 3; k++) { const a = T * 2.2 + k * TAU / 3; draw(kit(g, 'bead', bead), m.gold, M4.mul(M, M4.trs(Math.cos(a) * 0.46, Math.sin(a * 1.3 + k) * 0.16, Math.sin(a) * 0.46)), { tint: [1.7, 1.3, 0.6, 1] }); }
+function calyx(){
+  const m=new Carving().wire(0x7e4521,.026,[[0,.105,0],[-.018,.26,.004],[.024,.354,.01],[.011,.465,0]],.018);
+  m.leaf(0x8cce26,[0,.233,-.034],[.31,0,-1.02],.249,.083)
+   .leaf(0x3e9c39,[0,.225,-.021],[-.09,0,1.06],.185,.071,0xcae44f)
+   .bead(sun,0,.221,0,.067,.039,.065);
+  return m;
 }
-
-// ---- Piñón dorado
-const pineBody = () => new MB().lathe([[0.001, -0.4], [0.07, -0.33], [0.15, -0.17], [0.185, 0.02], [0.16, 0.2], [0.09, 0.33], [0.03, 0.39]], 10, { squashZ: 0.6, color: (x, y, z, t, a) => { const r = Math.pow(Math.abs(Math.cos(a)), 18), k = 0.56 - 0.1 * t - r * 0.22 + (Math.floor(t * 7) % 2 ? 0.035 : 0); return [k, k, k * 0.9, 1]; } });
-const pineHood = () => {
-  const mb = new MB(), B = [0.4, 0.22, 0.08];
-  mb.add(new MB().lathe([[0.1, 0.31], [0.075, 0.37], [0.035, 0.42], [0.001, 0.44]], 8, { squashZ: 0.62, color: (x, y, z, t, a, nx, ny) => { const s2 = 0.8 + 0.3 * (ny || 0); return [B[0] * s2, B[1] * s2, B[2] * s2, 1]; } }));
-  mb.add(new MB().lathe([[0.001, -0.42], [0.03, -0.4], [0.05, -0.36], [0.001, -0.34]], 6, { squashZ: 0.6, color: () => [B[0] * 0.8, B[1] * 0.8, B[2] * 0.8, 1] }));
-  return mb;
-};
-export function pine(g, M, o = {}, draw = (a, b, c, d) => g.r.draw(a, b, c, d)) {
-  const m = g.mats; draw(kit(g, 'pineBody', pineBody), m.gold, M, { tint: o.tint || [1.25, 1.12, 0.5, 1] }); draw(kit(g, 'pineHood', pineHood), m.plain, M); draw(kit(g, 'pineShine', shine(0.08, 0.08, 0.115, 0.032)), m.plain, M);
+export function sap(g,M,o={},draw=world(g)){
+  const f=o.fill??1;
+  draw(cache(g,'sap'+f,()=>berry(f)),g.mats.painted,M,o.tint?{tint:o.tint}:null);
+  draw(cache(g,'sprig',calyx),g.mats.painted,M,f?null:{tint:[.58,.59,.56,1]});
 }
-
-// ---- Rocío
-const dewBead = () => new MB().lathe([[0.001, -0.12], [0.07, -0.11], [0.125, -0.075], [0.16, -0.02], [0.165, 0.04], [0.14, 0.1], [0.09, 0.145], [0.04, 0.165], [0.001, 0.17]], 10, { color: (x, y, z, t) => { const k = 0.62 - 0.26 * t; return [k * 0.92, k, k * 1.05, 1]; } });
-export function dew(g, M, o = {}, draw = (a, b, c, d) => g.r.draw(a, b, c, d)) {
-  const m = g.mats, c = o.big ? [0.62, 0.9, 1.5, 1] : [0.85, 1.35, 1.4, 1], B = kit(g, 'dewBead', dewBead), S = kit(g, 'dewShine', shine(0.08, 0.05, 0.125, 0.032));
-  draw(B, m.dew, M, { tint: c }); draw(S, m.plain, M);
-  if (o.big) for (const [x, y, z, s] of [[0.2, -0.07, 0.06, 0.55], [-0.17, -0.08, -0.1, 0.45], [0.02, 0.17, -0.02, 0.4]]) { const M2 = M4.mul(M, M4.trs(x, y, z, 0, 0, 0, s)); draw(B, m.dew, M2, { tint: c }); draw(S, m.plain, M2); }
+export function glass(big){
+  const m=new Carving();
+  m.turn((x,y,z,t,a,nx,ny)=>paint(big?0x1833a8:0x03498d,big?0x53cafa:0x3df8ed,.47+ny*.334-x*1.57+.39*cos(9*t),1.013+.16*sin(a*3+4*t)),
+    [[.001,-.153],[.084,-.139],[.143,-.096],[.169,-.045],[.172,-.014],[.153,.047],[.108,.109],[.056,.171],[.018,.237],[.001,.26]],18,
+    {warp:(x,y,z)=>[x+.026*Math.max(0,y*5)**2,y,z]});
+  for(const s of pair){
+    const q=new Carving();
+    q.wire(0xbafff7,.013,line(8,t=>[.145*sin(t*1.61-.75),-.103-.018*cos(t*PI),.134*cos(t*1.61-.75)]),.007)
+     .bead(snow,-.078,.054,.126,.024,.058,.018,-.53,0,-.52)
+     .bead(0xd0ffff,-.107,-.015,.139,.012)
+     .star(snow,.061,-.036,.163,.039);
+    m.add(q,T(0,0,0,s===1?0:PI));
+  }
+  if(big){
+    m.hoop(0x47e9e9,.012,-.083,.174);
+    for(let i=0;i<4;i++){
+      const a=TAU*i/4;
+      m.bead(mint,.205*sin(a),-.069,.205*cos(a),.039).bead(snow,.209*sin(a),-.046,.209*cos(a)+.022,.013);
+    }
+  }
+  return m;
 }
-export const ITEMS = { sap, amber, pine, dew };
+export function dew(g,M,o={},draw=world(g)){
+  const big=!!o.big;
+  draw(cache(g,big?'crownDrop':'drop',()=>glass(big)),g.mats.painted,M);
+}
+// El piñón conserva la escama del pino y una lámina dorada con su nervadura.
+function kernel(){
+  const b=new Carving();
+  b.turn((x,y,z,t,a,nx,ny)=>paint(0xb94a0a,0xffdf39,.26+.61*abs(cos(3*a+.54))+.22*ny+.46*t),
+    [[.002,-.37],[.061,-.324],[.123,-.234],[.197,-.037],[.193,.104],[.16,.206],[.086,.278],[.001,.31]],16,{squashZ:.78});
+  for(let i=0;i<8;i++){
+    const a=TAU*i/8;
+    const m=new Carving().wire(i%2?0xa64c15:ivory,.011,[[0,-.343,.034],[0,-.227,.109],[0,-.034,.159],[0,.105,.154],[0,.199,.127]],.006);
+    m.leaf(i%2?0x743420:0xaa5021,[0,.264,.063],[0,2.52,0],.18,.07,sun,.107);
+    b.add(m,T(0,0,0,a,0,0,1,1,a%PI===0?1:1.04));
+  }
+  b.hoop(sun,.022,.206,.163,.139).bead(brass,0,.263,0,.119,.078,.11);
+  for(const s of pair){
+    const f=new Carving().bead(0xa0371b,0,.011,.158,.08,.102,.017)
+     .star(0xfff3a5,0,.011,.175,.094).bead(snow,-.099,-.064,.135,.021,.047,.012,-.5,0,.28);
+    b.add(f,T(0,0,0,s===1?0:PI));
+  }
+  b.leaf(0xffbd30,[0,.263,0],[.13,0,-.86],.342,.105,snow)
+   .leaf(0x22876d,[.014,.269,0],[-.2,0,.66],.167,.078);
+  return b;
+}
+export function pine(g,M,o={},draw=world(g)){
+  draw(cache(g,'kernel',kernel),g.mats.painted,M,o.tint?{tint:o.tint}:null);
+}
+function resin(){
+  const b=new Carving();
+  b.turn((x,y,z,t,a,nx,ny)=>paint(0xb93a0a,0xffc22e,.26+ny*.27+.33*abs(sin(a*3+1.12))+.3*sin(t*PI)),
+    [[.002,-.434],[.168,-.37],[.269,-.18],[.266,-.02],[.178,.162],[.086,.314],[.028,.418]],12);
+  for(const s of pair){
+    const f=new Carving();
+    f.bead(0xffad22,0,-.091,.23,.186,.21,.062).bead(0xffde55,0,-.104,.253,.157,.165,.049);
+    // Dentro de la resina, un brote de la Encina.
+    f.wire(0x88341e,.018,[[0,-.22,.296],[-.017,-.12,.305],[.014,-.012,.302]],.01);
+    f.leaf(0xb23b0d,[0,-.106,.306],[0,0,-.88],.139,.046)
+     .leaf(0x85341c,[-.011,-.153,.309],[0,0,1.12],.132,.042);
+    f.wire(ivory,.012,[[0,-.427,.02],[.177,-.366,.05],[.265,-.19,.084],[.262,-.013,.074],[.172,.182,.058],[.059,.341,.043]],.006);
+    f.bead(snow,-.128,.065,.187,.041,.09,.019,-.42,0,-.44).bead(snow,-.174,-.049,.212,.017);
+    b.add(f,T(0,0,0,s===1?0:PI));
+  }
+  b.turn(soil,[[.083,.3],[.112,.377],[.04,.446],[.001,.452]],12)
+   .hoop(sun,.017,.333,.097).loop(brass,.027,0,.473,0,.069,.089);
+  for(let i=0;i<5;i++)b.leaf(i%2?brass:sun,[0,.383,.01],[TAU*i/5,2.412,0],.151,.053);
+  return b;
+}
+export function amber(g,M,o={},draw=world(g)){
+  draw(cache(g,'amber',resin),g.mats.painted,M,o.tint?{tint:o.tint}:null);
+  if(!o.still)for(let k=0;k<3;k++){
+    const a=g.time*1.84+k*TAU/3,r=.391+.042*sin(g.time*3+k);
+    draw(cache(g,'mote',()=>new Carving().bead(ivory,0,0,0,.025,.048,.025)),g.mats.lantern,
+      mul(M,T(sin(a)*r,.167*sin(a*1.5+k),cos(a)*r,a,0,.443)));
+  }
+}
+function ward(){
+  const b=new Carving().loop(0x9b491f,.049,0,.226,0,.156,.162).loop(sun,.031,0,.226,.026,.153,.161)
+    .wire(brass,.041,[[0,.082,0],[0,-.38,0]]).wire(ivory,.012,[[-.018,.063,.034],[-.018,-.354,.034]]);
+  for(const y of [.018,-.069,-.368])b.hoop(sun,.014,y,.049);
+  for(const y of [-.204,-.316]){
+    b.wire(sun,.036,[[0,y,0],[.126,y,0],[.126,y-.049,0]]);
+  }
+  for(const s of pair)b.leaf(0x219c93,[0,.297,0],[0,0,-s*.908],.232,.057);
+  b.bead(brass,0,.221,0,.092,.115,.069).bead(0x1de1bb,0,.225,0,.066,.085,.081)
+    .bead(snow,-.022,.249,.077,.018);
+  return b;
+}
+export const wardMesh=g=>cache(g,'resinKey',ward);
+export function key(g,M,o={},draw=world(g)){draw(wardMesh(g),g.mats.painted,M);}
+export const ITEMS={sap,amber,pine,dew,key};

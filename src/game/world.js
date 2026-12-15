@@ -1,17 +1,27 @@
+import { copse } from './copse.js';
+import { basin, cascade } from './pools.js';
+import { cliff, outcrop } from './stone.js';
+import { paving, scatter } from './track.js';
+import { landmarks } from './landmarks.js';
+import { habitat } from './habitats.js';
 // El mundo: una rejilla de alturas por zona, convertida en suelo y paredes en facetas,
 // con los colores de vértice pintados solos (azul en los pliegues, amarillo en los bordes).
 import { MB, shade } from '../engine/mesh.js';
 import { M4, TAU, clamp, lerp, smooth } from '../engine/math.js';
 import { rng, vnoise } from '../engine/tex.js';
+import { grow } from './understory.js';
 import { props } from './models.js';
 
 export const CELL = 2, HU = 0.75, WDEPTH = 0.6;
 const hash = (i, j, s) => { let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(s | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 const THEMES = {
-  forest: { ground: 'grass', path: 'path', bed: 'bed', top: 'rockTop', wall: 'rock', water: 'water', jit: 0.44, bump: 0.26, wallH: 4.8 },
-  burrow: { ground: 'bed', path: 'woodPath', bed: 'bed', top: 'rockTop', wall: 'rock', water: 'water', jit: 0.36, bump: 0.18, wallH: 10 },
+  forest: { ground: 'grass', path: 'path', bed: 'bed', top: 'rock', wall: 'rock', water: 'water', jit: 0.44, bump: 0.26, wallH: 4.8 },
+  burrow: { ground: 'burrowFloor', path: 'burrowPath', bed: 'bed', top: 'rock', wall: 'rock', water: 'water', jit: 0.36, bump: 0.16, wallH: 10 },
   stump: { ground: 'woodFloor', path: 'woodPath', bed: 'woodFloor', top: 'woodTop', wall: 'woodWall', water: 'resin', jit: 0.2, bump: 0.08, wallH: 13 },
+  moss: { ground: 'mossFloor', path: 'mossPath', bed: 'bed', top: 'rock', wall: 'rock', water: 'water', jit: 0.42, bump: 0.22, wallH: 5.8 },
+  canopy: { ground: 'woodFloor', path: 'woodPath', bed: 'bed', top: 'bark', wall: 'bark', water: 'water', jit: 0.22, bump: 0.08, wallH: -18 },
+  meadow: { ground: 'grass', path: 'path', bed: 'bed', top: 'rock', wall: 'rock', water: 'water', jit: 0.45, bump: 0.2, wallH: -10 },
 };
 
 export class World {
@@ -23,9 +33,12 @@ export class World {
     if (def.f.length !== H) throw new Error(`capas de distinto alto en ${def.id}`);
     const N = W * H, base = this.base = new Float32Array(N), wall = this.wall = new Uint8Array(N), ramp = new Uint8Array(N), water = this.water = new Uint8Array(N), path = new Uint8Array(N), vd = this.vd = new Uint8Array(N);
     this.fch = [];
+    this.cell=CELL;
+    this.tiles=new Array(N);
+    this.trailRand=rng(W*53+H);
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const k = j * W + i, hc = def.h[j][i], fc = def.f[j][i]; this.fch.push(fc);
-      if (hc === '#') { wall[k] = 1; base[k] = (def.wallH || th.wallH) + hash(i, j, 3) * (def.theme === 'forest' ? 2.2 : 3); } else base[k] = parseInt(hc, 36) * HU;
+      if (hc === '#') { wall[k] = 1; base[k] = (def.wallH ?? th.wallH) + hash(i, j, 3) * (def.theme === 'forest' || def.theme === 'moss' || def.theme === 'meadow' ? 2.2 : 3); } else base[k] = parseInt(hc, 36) * HU;
       if ('^v<>'.includes(fc)) ramp[k] = '^v<>'.indexOf(fc) + 1; if (hc === (def.water || '1') && !def.noWater) water[k] = 1; if (fc === 'p' || ramp[k] || (def.pathChars || '').includes(fc)) path[k] = 1;
     }
     const inb = (i, j) => i >= 0 && j >= 0 && i < W && j < H;
@@ -74,35 +87,112 @@ export class World {
     }
     const cpos = (gi, gj) => [PX[gj * (W + 1) + gi], PZ[gj * (W + 1) + gi]];
     const cornerH = (i, j, gi, gj) => C[(j * W + i) * 4 + (gi - i) + (gj - j) * 2];
+    // Talud lineal por esquina de rejilla: inclina muros y cortados grandes sin alterar hAt ni abrir rendijas.
+    const SX = new Float32Array((W + 1) * (H + 1)), SZ = new Float32Array((W + 1) * (H + 1)), Y0 = new Float32Array((W + 1) * (H + 1));
+    for (let gj = 1; gj < H; gj++) for (let gi = 1; gi < W; gi++) {
+      let minH = 99, maxH = -99, skip = false, allWall = true, anyWalkHigh = false, maxWalkH = -99, anyLowWalk = false;
+      const cells = [];
+      for (let b = -1; b <= 0; b++) for (let a = -1; a <= 0; a++) {
+        const qi = gi + a, qj = gj + b, q = qj * W + qi;
+        if (vd[q]) continue;
+        if (ramp[q] || water[q] || flood[q] > -50) { skip = true; break; }
+        const h = cornerH(qi, qj, gi, gj);
+        if (h < minH) minH = h; if (h > maxH) maxH = h;
+        if (!wall[q]) allWall = false;
+        cells.push([qi, qj, a, b, q, h]);
+      }
+      const dh = maxH - minH;
+      if (skip || allWall || dh <= 1.3 || cells.length < 2) continue;
+      let ux = 0, uz = 0;
+      for (const [qi, qj, a, b, q, h] of cells) {
+        const f = (h - minH) / dh;
+        ux += (f - 0.5) * (a + 0.5); uz += (f - 0.5) * (b + 0.5);
+        if (f > 0.5 && !wall[q]) { anyWalkHigh = true; if (h > maxWalkH) maxWalkH = h; }
+        if (f <= 0.5 && !wall[q]) anyLowWalk = true;
+      }
+      const ul = Math.hypot(ux, uz); if (ul < 0.05) continue;
+      ux /= ul; uz /= ul;
+      if (anyWalkHigh && anyLowWalk) {
+        const di = Math.round(-ux), dj = Math.round(-uz);
+        let tight = false;
+        for (const [qi, qj, a, b, q, h] of cells) {
+          if ((h - minH) / dh <= 0.5 && !wall[q]) {
+            const oi = qi + di, oj = qj + dj;
+            if (!inb(oi, oj) || wall[oj * W + oi] || base[oj * W + oi] > minH + 0.5) { tight = true; break; }
+          }
+        }
+        if (tight) continue;
+      }
+      const idx = gj * (W + 1) + gi, shift = anyWalkHigh ? Math.min(0.42, dh * 0.075) : Math.min(0.46, dh * 0.085), sk = shift / dh;
+      SX[idx] = ux * sk; SZ[idx] = uz * sk; Y0[idx] = anyWalkHigh ? maxWalkH : minH;
+    }
+    const cposY = (gi, gj, y) => { const idx = gj * (W + 1) + gi, dy = y - Y0[idx]; return [PX[idx] + SX[idx] * dy, PZ[idx] + SZ[idx] * dy]; };
+    const lights = def.lights && def.lights.length ? def.lights : null;
+    const litV = lights ? (c, x, y, z) => {
+      let r = c[0], g = c[1], b = c[2];
+      for (let q = 0; q < lights.length; q++) {
+        const L = lights[q], f = smooth(L.r, 0, Math.hypot(x - L.x, z - L.z)) * (L.k ?? 0.5);
+        if (f > 0.001) { const yf = L.y !== undefined ? smooth(L.r * 1.1, 0, Math.abs(y - L.y)) : 1, w = f * yf; r += L.col[0] * w; g += L.col[1] * w; b += L.col[2] * w; }
+      }
+      return [clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1), c[3]];
+    } : (c) => c;
+    const wallAo = (gi, gj, y) => {
+      let n = 0;
+      for (let b = -1; b <= 0; b++) for (let a = -1; a <= 0; a++) {
+        const qi = gi + a, qj = gj + b; if (!inb(qi, qj)) continue; const q = qj * W + qi;
+        if (wall[q] && !vd[q] && cornerH(qi, qj, gi, gj) > y + 0.4) n++;
+      }
+      return n >= 3 ? 0.78 : n >= 2 ? 0.9 : 1;
+    };
+    const mulC = (c, f) => (f === 1 ? c : [c[0] * f, c[1] * f, c[2] * f, c[3]]);
 
     const sets = new Map(), set = (m) => { if (!sets.has(m)) sets.set(m, new MB()); return sets.get(m); };
     this.set = set;
-    const TS = 3.2; // metros por repetición de textura
+    this.archways = set.archways = [];
+    const soilSize=def.theme==='stump'||def.theme==='canopy'?5.72:4.84;
+    const TS = def.theme==="stump"?2.56:2.72; // metros por repetición de textura
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const k = j * W + i; if (vd[k]) continue;
       // --- cara superior
       const P = [], UV = [], COL = []; let anyPath = false; const pf = [];
       for (const [ci, cj] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-        const gi = i + ci, gj = j + cj, [x, z] = cpos(gi, gj), hc = cornerH(i, j, gi, gj);
-        let mx = -99, mn = 99, np = 0, nw = 0;
+        const gi = i + ci, gj = j + cj, hc = cornerH(i, j, gi, gj), [x, z] = cposY(gi, gj, hc);
+        let mx = -99, mn = 99, np = 0, nw = 0, nwWall = 0;
         for (let b = -1; b <= 0; b++) for (let a = -1; a <= 0; a++) {
           const qi = gi + a, qj = gj + b; if (!inb(qi, qj)) continue; const q = qj * W + qi;
           if (path[q]) np++; if (water[q]) nw++;
-          if (q === k || vd[q]) continue; const oh = cornerH(qi, qj, gi, gj); mx = Math.max(mx, oh); mn = Math.min(mn, oh);
+          if (q === k || vd[q]) continue; const oh = cornerH(qi, qj, gi, gj);
+          if (wall[q] && oh > hc + 0.4) nwWall++;
+          mx = Math.max(mx, oh); mn = Math.min(mn, oh);
         }
         const up = mx - hc, dn = hc - mn; let t = 0.5 + (hash(gi, gj, 17) - 0.5) * 0.2;
         if (up > 0.4) t = lerp(0.36, 0.04, clamp(up / 2.5, 0, 1)); else if (dn > 0.4) t = 0.86;
+        if (!wall[k] && nwWall >= 2) t -= 0.24;
         let al;
-        const pfr = clamp(np / 2.2, 0, 1); pf.push(pfr); if (np) anyPath = true;
+        const pfr = np * .25; pf.push(pfr); if (np) anyPath = true;
         if (wall[k]) al = smooth(0.4, 0.75, vnoise(x / 26, z / 26, 4, 4, 23));
         else al = clamp(smooth(0.5, 0.74, vnoise(x / 19, z / 19, 5, 5, 29)) + (up > 0.4 ? 0.55 : 0), 0, 1);
+        // En el empalme con un camino ambas baldosas comparten hierba pura.
+        let pathBorder = false;
+        for (let b=-2;b<=1 && !pathBorder;b++) for (let a=-2;a<=1;a++) {
+          if(inb(gi+a,gj+b) && path[(gj+b)*W+gi+a]) { pathBorder=true; break; }
+        }
         if (def.theme === 'stump') al = smooth(0.66, 0.8, vnoise(x / 15, z / 15, 6, 6, 31)) * 0.9;
+        if (pathBorder && !wall[k]) al=0;
         if (water[k]) t = 0.42;
-        P.push([x, hc, z]); UV.push([x / TS, z / TS]); COL.push(shade(t, al));
+        let col = shade(t, al);
+        if (!wall[k] && nwWall >= 2) col = mulC(col, nwWall >= 3 ? 0.78 : 0.9);
+        P.push([x, hc, z]); const size=water[k]?TS:soilSize; UV.push([x / size, z / size]); COL.push(litV(col, x, hc, z));
       }
       let mat = th.ground;
       if (water[k]) mat = th.bed; else if (anyPath && !wall[k]) { mat = th.path; for (let q = 0; q < 4; q++) COL[q][3] = pf[q]; }
-      set(mat).quad(P, UV, COL, [0, 1, 0]);
+      const adj=mat===th.path?[path[k-W]||0,i+1<W?path[k+1]:0,path[k+W]||0,i?path[k-1]:0]:null;
+      paving(set(mat),P,UV,COL,adj?path[k]:null,adj);
+      if(!wall[k]&&!water[k]){
+        const center=adj?P[0].map((v,n)=>(v+P[1][n]+P[2][n]+P[3][n])*.25):null;
+        this.tiles[k]={index:k,points:P,center,path:!!adj,road:!!path[k],ramp:!!ramp[k]};
+        scatter(this,set,P,i,j,path,ramp);
+      }
       // --- paredes hacia cada vecino más bajo
       const edges = [[1, 0, 1, 0, 1, 1], [-1, 0, 0, 1, 0, 0], [0, 1, 1, 1, 0, 1], [0, -1, 0, 0, 1, 0]]; // di,dj, esquinaA(gi,gj), esquinaB
       for (const [di, dj, a0i, a0j, a1i, a1j] of edges) {
@@ -112,54 +202,66 @@ export class World {
         const B0 = Math.min(A0, cornerH(ni, nj, g0[0], g0[1])), B1 = Math.min(A1, cornerH(ni, nj, g1[0], g1[1]));
         if (A0 - B0 < 0.05 && A1 - B1 < 0.05) continue;
         const [x0, z0] = cpos(g0[0], g0[1]), [x1, z1] = cpos(g1[0], g1[1]);
+        const [ax0, az0] = cposY(g0[0], g0[1], A0), [ax1, az1] = cposY(g1[0], g1[1], A1);
+        const [bx0, bz0] = cposY(g0[0], g0[1], B0), [bx1, bz1] = cposY(g1[0], g1[1], B1);
         const u0 = (di ? z0 : x0) / TS, u1 = (di ? z1 : x1) / TS, hmax = Math.max(A0 - B0, A1 - B1);
-        const wet = water[nk] ? 0.03 : 0.1;
+        if(th.wall==='rock'){
+          cliff(this,set,[ax0,A0,az0],[ax1,A1,az1],[bx0,B0,bz0],[bx1,B1,bz1],
+            di,dj,hash(i,j,74+di*3+dj),litV,wall[k]&&wall[nk]);
+          continue;
+        }
+        const wet = water[nk] ? 0.03 : 0.1, ao0 = wallAo(g0[0], g0[1], B0), ao1 = wallAo(g1[0], g1[1], B1);
         if (hmax > TS + 0.5) {
-          const M0 = A0 - TS, M1 = A1 - TS;
-          set(th.top).quad([[x0, M0, z0], [x1, M1, z1], [x1, A1, z1], [x0, A0, z0]], [[u0, 1], [u1, 1], [u1, 0], [u0, 0]], [shade(0.4), shade(0.4), shade(0.9), shade(0.9)]);
-          set(th.wall).quad([[x0, B0, z0], [x1, B1, z1], [x1, M1, z1], [x0, M0, z0]], [[u0, (M0 - B0) / TS], [u1, (M1 - B1) / TS], [u1, 0], [u0, 0]], [shade(wet), shade(wet), shade(0.4), shade(0.4)]);
+          const M0 = Math.max(B0, A0 - TS), M1 = Math.max(B1, A1 - TS);
+          const [mx0, mz0] = cposY(g0[0], g0[1], M0), [mx1, mz1] = cposY(g1[0], g1[1], M1);
+          set(th.top).quad([[mx0, M0, mz0], [mx1, M1, mz1], [ax1, A1, az1], [ax0, A0, az0]], [[u0, (A0 - M0) / TS], [u1, (A1 - M1) / TS], [u1, 0], [u0, 0]], [litV(shade(0.4), mx0, M0, mz0), litV(shade(0.4), mx1, M1, mz1), litV(shade(0.9), ax1, A1, az1), litV(shade(0.9), ax0, A0, az0)]);
+          set(th.wall).quad([[bx0, B0, bz0], [bx1, B1, bz1], [mx1, M1, mz1], [mx0, M0, mz0]], [[u0, (M0 - B0) / TS], [u1, (M1 - B1) / TS], [u1, 0], [u0, 0]], [litV(mulC(shade(wet), ao0), bx0, B0, bz0), litV(mulC(shade(wet), ao1), bx1, B1, bz1), litV(shade(0.4), mx1, M1, mz1), litV(shade(0.4), mx0, M0, mz0)]);
         } else {
           const lo = lerp(0.5, wet, clamp(hmax / 3, 0, 1));
-          set(th.top).quad([[x0, B0, z0], [x1, B1, z1], [x1, A1, z1], [x0, A0, z0]], [[u0, (A0 - B0) / TS], [u1, (A1 - B1) / TS], [u1, 0], [u0, 0]], [shade(lo), shade(lo), shade(0.88), shade(0.88)]);
+          set(th.top).quad([[bx0, B0, bz0], [bx1, B1, bz1], [ax1, A1, az1], [ax0, A0, az0]], [[u0, (A0 - B0) / TS], [u1, (A1 - B1) / TS], [u1, 0], [u0, 0]], [litV(mulC(shade(lo), ao0), bx0, B0, bz0), litV(mulC(shade(lo), ao1), bx1, B1, bz1), litV(shade(0.88), ax1, A1, az1), litV(shade(0.88), ax0, A0, az0)]);
         }
-      }
-      // --- agua
-      if (water[k]) {
-        const y = base[k] + WDEPTH, WP = [], WUV = [], WC = [];
-        for (const [ci, cj] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-          const gi = i + ci, gj = j + cj, [x, z] = cpos(gi, gj); let shore = false;
-          for (let b = -1; b <= 0; b++) for (let a = -1; a <= 0; a++) { const qi = gi + a, qj = gj + b; if (inb(qi, qj) && (!water[qj * W + qi] || Math.abs(base[qj * W + qi] - base[k]) > 0.01)) shore = true; }
-          WP.push([x, y, z]); WUV.push([x / 5, z / 5]); WC.push(shore ? [0.62, 0.64, 0.56, 0.5] : [0.5, 0.5, 0.5, 1]);
-        }
-        set(th.water).quad(WP, WUV, WC, [0, 1, 0]);
-      } else if (flood[k] > -50) {
-        const WP = [], WUV = []; for (const [ci, cj] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const [x, z] = cpos(i + ci, j + cj); WP.push([x, flood[k], z]); WUV.push([x / 5, z / 5]); }
-        set(th.water).quad(WP, WUV, [[0.5, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 1]], [0, 1, 0]);
       }
     }
+    basin(this,set,cpos,CELL,WDEPTH);
     // --- decorado que sale del mapa
     const rnd = this.rnd = rng(seedN * 977 + W * 31 + H);
     this.solids = []; this.spawns = [];
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const k = j * W + i, fc = this.fch[k], x = (i + 0.5) * CELL, z = (j + 0.5) * CELL, y = this.hAt(x, z);
       if (fc === 'T') { const R = 1.25 + rnd() * 0.5; props.tree(set, x, y, z, rnd, R, 22); this.solids.push({ x, z, r: R * 1.12 }); }
-      else if (fc === 'r') { const R = 0.7 + rnd() * 0.25; props.rock(set, x, y, z, rnd, R); this.solids.push({ x, z, r: R * 0.85 }); }
-      else if (fc === 'R') { props.rock(set, x, y, z, rnd, 1.5); props.rock(set, x + 1.1, y, z + 0.6, rnd, 0.8); this.solids.push({ x, z, r: 1.35 }); }
+      else if (fc === 'r') { const R = 0.7 + rnd() * 0.25; outcrop(this,set, x, y, z, rnd, R); this.solids.push({ x, z, r: R * 0.85 }); }
+      else if (fc === 'R') { outcrop(this,set, x, y, z, rnd, 1.5); outcrop(this,set, x + 1.1, y, z + 0.6, rnd, 0.8); this.solids.push({ x, z, r: 1.35, camTop: y + 2.2 }); }
       else if (fc === 'f') { props.fern(set, x + (rnd() - 0.5), y, z + (rnd() - 0.5), rnd, 0.9 + rnd() * 0.5); }
       else if (fc === 'm') { props.shroom(set, x + (rnd() - 0.5) * 0.8, y, z + (rnd() - 0.5) * 0.8, rnd, 0.35 + rnd() * 0.3); if (rnd() < 0.6) props.shroom(set, x + 0.6, y, z - 0.5, rnd, 0.22); }
-      else if (fc === 'S') { props.stump(set, x, y, z, rnd); this.solids.push({ x, z, r: 1.55 }); }
+      else if (fc === 'S') { props.stump(set, x, y, z, rnd); this.solids.push({ x, z, r: 1.55, camTop: y + 0.95 }); }
       else if (!' .#^v<>p'.includes(fc)) this.spawns.push({ c: fc, x, z, y, i, j });
       // hojarasca y helechos sueltos
-      if (def.theme === 'forest' && !wall[k] && !water[k]) {
+      if ((def.theme === 'forest' || def.theme === 'meadow') && !wall[k] && !water[k]) {
         const n = hash(i, j, 41) < 0.55 ? 1 + Math.floor(hash(i, j, 43) * 3) : 0;
         for (let q = 0; q < n; q++) { const lx = x + (rnd() - 0.5) * 1.8, lz = z + (rnd() - 0.5) * 1.8; props.litter(set, lx, this.hAt(lx, lz), lz, rnd); }
       }
-      if (def.theme === 'forest' && wall[k] && !vd[k] && hash(i, j, 47) < 0.3) props.fern(set, x, base[k], z, rnd, 1.6);
+      if ((def.theme === 'forest' || def.theme === 'moss') && wall[k] && !vd[k] && base[k] > 0 && hash(i, j, 47) < 0.3) props.fern(set, x, base[k], z, rnd, 1.6);
     }
+    // Las bóvedas conservan su propio material para apartar sólo la corteza
+    // que se cruza entre la cámara y la bellota al mirar de lado.
+    this.tunnels = [];
+    set.tunnel = (arch) => {
+      this.tunnels.push(arch);
+      return name => set('hollow_' + name);
+    };
     if (def.build) def.build(this, set, rnd);
     this.buildBackdrop(set, rnd);
-    for (const f of def.falls || []) this.buildFall(set, f);
-    this.meshes = []; for (const [m, mb] of sets) if (mb.count) this.meshes.push({ mat: m, mesh: mb.build(r) });
+    for (const f of def.falls || []) cascade(this,set,f);
+    grow(this, set, path, ramp, cposY, CELL);
+    habitat(this,set,ramp,CELL);
+    landmarks(this,set);
+    copse(this,set,ramp,CELL);
+    this.meshes=[];
+    for(const [mat,mb] of sets)if(mb.count){
+      const mesh=mb.build(r);
+      mesh.scenery=![th.wall,th.top,th.ground,th.path,th.bed].includes(mat);
+      this.meshes.push({mat,mesh});
+    }
   }
   hAt(x, z) {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL);
@@ -196,7 +298,8 @@ export class World {
   // Dos anillos de planos: troncos lejanos y copas recortadas. Y el cubo del cielo.
   buildBackdrop(set, rnd) {
     const def = this.def, cx = this.W * CELL / 2, cz = this.H * CELL / 2, R = Math.hypot(cx, cz) * 0.82 + 10, N = 12, y0 = -4;
-    if ((def.backdrop || def.theme) === 'forest') {
+    const bd = def.backdrop || def.theme;
+    if (bd === 'forest' || bd === 'moss' || bd === 'canopy' || bd === 'meadow') {
       const ring = (mat, rad, ya, yb, urep, ca, cb, ph) => {
         for (let k = 0; k < N; k++) {
           const a0 = ph + (k / N) * TAU, a1 = ph + ((k + 1) / N) * TAU;
@@ -204,7 +307,7 @@ export class World {
           set(mat).quad([[P0[0], ya, P0[1]], [P1[0], ya, P1[1]], [P1[0], yb, P1[1]], [P0[0], yb, P0[1]]], [[k * urep, 1], [(k + 1) * urep, 1], [(k + 1) * urep, 0], [k * urep, 0]], [ca, ca, cb, cb]);
         }
       };
-      const by = def.backY || 0;
+      const by = def.backY ?? (bd === 'canopy' ? -14 : 0);
       ring('farTrunks', R + 6, y0 + by, 30 + by, 1.5, shade(0.18), shade(0.5), 0);
       ring('farTops', R + 3, 13 + by, 40 + by, 1, shade(0.3, 0.2), shade(0.75, 1), 0.2);
       ring('farTops', R - 3, 9 + by, 30 + by, 1.3, shade(0.22, 0.2), shade(0.6, 1), 0.7);
@@ -220,23 +323,8 @@ export class World {
     }
     this.skyMesh = sky.build(this.r);
   }
-  // Cascada: una tira que sale de un hueco negro y cae curvándose, con bordes blandos.
-  buildFall(set, f) {
-    const mb = set('fall'), n = 7, cols = [0, 0.22, 0.78, 1], al = [0, 1, 1, 0];
-    const dx = Math.sin(f.dir), dz = Math.cos(f.dir), sx = dz, sz = -dx, base = mb.count, Hh = f.y1 - f.y0;
-    for (let k = 0; k <= n; k++) {
-      const t = k / n, out = 0.1 + (f.out || 1.1) * Math.pow(t, 0.55), y = f.y1 - Hh * Math.pow(t, 1.7), wd = f.w * (1 + 0.25 * t);
-      for (let c = 0; c < 4; c++) {
-        const s = (cols[c] - 0.5) * wd, a = al[c] * smooth(0, 0.12, t) * (1 - 0.3 * smooth(0.8, 1, t));
-        mb.v(f.x + dx * out + sx * s, y, f.z + dz * out + sz * s, cols[c] * f.w / 2.4, t * Hh / 2.6, dx, 0.3, dz, [0.5, 0.5, 0.5, a]);
-      }
-      if (k) for (let c = 0; c < 3; c++) { const a = base + (k - 1) * 4 + c; mb.quadI(a, a + 1, a + 5, a + 4); }
-    }
-    const D = [0.03, 0.05, 0.05, 1], w2 = f.w * 0.6;
-    set('plain').quad([[f.x + dx * 0.06 - sx * w2, f.y1 - 0.5, f.z + dz * 0.06 - sz * w2], [f.x + dx * 0.06 + sx * w2, f.y1 - 0.5, f.z + dz * 0.06 + sz * w2], [f.x + dx * 0.06 + sx * w2 * 0.5, f.y1 + 0.9, f.z + dz * 0.06 + sz * w2 * 0.5], [f.x + dx * 0.06 - sx * w2 * 0.5, f.y1 + 0.9, f.z + dz * 0.06 - sz * w2 * 0.5]], [[0, 0], [1, 0], [1, 1], [0, 1]], [D, D, D, D]);
-  }
   draw(r, mats) {
-    for (const m of this.meshes) r.draw(m.mesh, mats[m.mat], m.mat === this.th.water && this.waterOff ? M4.trs(0, this.waterOff, 0) : undefined);
+    for (const m of this.meshes) r.draw(m.mesh, mats[m.mat], (m.mat === this.th.water || m.mat === 'lilies') && this.waterOff ? M4.trs(0, this.waterOff, 0) : undefined);
   }
   free() { for (const m of this.meshes) this.r.freeMesh(m.mesh); this.r.freeMesh(this.skyMesh); }
 }
