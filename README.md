@@ -4,7 +4,7 @@
 
 **[▶ Jugar en el navegador](https://gavilanbe.github.io/cascabillo/)** · [Cartucho de gavilanbe 64](https://gavilanbe.github.io/#cascabillo)
 
-**Fable 5.2 + Astra 6.3**
+**Astra 6.3**
 
 </div>
 
